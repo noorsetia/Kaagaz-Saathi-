@@ -1,18 +1,19 @@
 import { useLanguage } from "./LanguageContext.jsx";
+import Icon from "../components/ui/Icon.jsx";
 
 export default function LanguageSelector() {
   const { language, setLanguage, t } = useLanguage();
 
   return (
     <label className="language-select">
-      <span className="language-select-icon" aria-hidden="true">◉</span>
+      <Icon name="language" size={18} className="language-select-icon" />
       <span className="visually-hidden">{t("languageSelector")}</span>
       <select value={language} onChange={(event) => setLanguage(event.target.value)} aria-label={t("languageSelector")}>
         <option value="hi">{t("languageHindi")}</option>
         <option value="pa">{t("languagePunjabi")}</option>
         <option value="en">{t("languageEnglish")}</option>
       </select>
-      <span className="language-select-chevron" aria-hidden="true">⌄</span>
+      <Icon name="chevronDown" size={16} className="language-select-chevron" />
     </label>
   );
 }

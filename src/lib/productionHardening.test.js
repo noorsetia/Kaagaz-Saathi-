@@ -59,6 +59,8 @@ describe("localized extracted values", () => {
     expect(formatAmount("12,500 rupees", "pa", strings.pa.currencyRupees)).toBe("12,500 ਰੁਪਏ");
     expect(formatDate("5 December 2026", "hi", strings.hi.monthNames)).toBe("5 दिसंबर 2026");
     expect(formatDate("5 December 2026", "pa", strings.pa.monthNames)).toBe("5 ਦਸੰਬਰ 2026");
+    expect(formatDate("\u096b \u0926\u093f\u0938\u0902\u092c\u0930 \u0968\u0966\u0968\u096c", "pa", strings.pa.monthNames)).toBe("\u0a6b \u0a26\u0a38\u0a70\u0a2c\u0a30 \u0a68\u0a66\u0a68\u0a6c");
+    expect(formatDate("\u0a6b \u0a26\u0a38\u0a70\u0a2c\u0a30 \u0a68\u0a66\u0a68\u0a6c", "hi", strings.hi.monthNames)).toBe("\u096b \u0926\u093f\u0938\u0902\u092c\u0930 \u0968\u0966\u0968\u096c");
   });
 });
 

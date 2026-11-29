@@ -6,6 +6,10 @@ import { confirmHeardValue } from "../lib/confirm.js";
 import { detectLanguage } from "../lib/detectLanguage.js";
 import { matchIntent } from "../lib/intent.js";
 import { speechLocales, strings } from "../i18n/strings.js";
+import Badge from "./ui/Badge.jsx";
+import Card from "./ui/Card.jsx";
+import Icon from "./ui/Icon.jsx";
+import WelcomeIllustration from "./WelcomeIllustration.jsx";
 
 export default function VoiceWelcome({ go, speak, showVoiceUnavailable }) {
   const { language, setLanguage, t } = useLanguage();
@@ -287,67 +291,81 @@ export default function VoiceWelcome({ go, speak, showVoiceUnavailable }) {
 
   return (
     <section className="welcome-hero welcome-hero-start">
-      <div className="hero-copy">
-        <p className="eyebrow">{t("welcomeEyebrow")}</p>
-        <h1>{t("welcomeQuestion")}</h1>
-        <p>{t("welcomeDescription")}</p>
-        <div className="role-actions">
-          <button className="button role-button villager-button" onClick={() => go("Capture")}>
-            {t("villager")}
-          </button>
-          <button className="button role-button sarpanch-button" onClick={() => go("PanchayatMode")}>
-            {t("sarpanch")}
-          </button>
+      <div className="welcome-hero-layout">
+        <div className="welcome-visual">
+          <WelcomeIllustration />
         </div>
-        <MicButton
-          state={voiceState}
-          label={voiceState === "listening" ? t("microphoneListening") : voiceState === "processing" ? t("processing") : t("microphone")}
-          onClick={handleMicrophone}
-          disabled={!supported}
-        />
-        {!supported && <p className="voice-hint" role="status">{t("microphoneUnavailable")}</p>}
-        {voiceFeedback && (
-          <p className="voice-feedback" role="status">
-            {typeof voiceFeedback === "string"
-              ? t(voiceFeedback)
-              : `${t(voiceFeedback.key)} ${voiceFeedback.value}. ${t("confirmQuestion")}`}
-          </p>
-        )}
-        {confirmation && (
-          <div className="voice-confirmation">
-            <p>{t("heardValue")} <strong>{confirmation.value}</strong></p>
-            <p>{t("confirmQuestion")}</p>
-            <div className="voice-action-buttons">
-              <button className="button button-primary" onClick={() => acceptIntent(confirmation.intent)}>{t("yes")}</button>
-              <button className="button button-secondary" onClick={() => declineIntent(language)}>{t("no")}</button>
-              <button className="button button-secondary" onClick={() => {
-                currentQuestion.current = t("confirmQuestion");
-                currentLocale.current = language;
-                startSession(t("confirmQuestion"), language, {
-                  announce: true,
-                  preserveConfirmation: true,
-                });
-              }}>{t("repeat")}</button>
-            </div>
+        <div className="hero-copy">
+          <Badge variant="accent" className="welcome-eyebrow">{t("welcomeEyebrow")}</Badge>
+          <h1>{t("welcomeQuestion")}</h1>
+          <p>{t("welcomeDescription")}</p>
+          <MicButton
+            state={voiceState}
+            label={voiceState === "listening" ? t("microphoneListening") : voiceState === "processing" ? t("processing") : t("microphone")}
+            onClick={handleMicrophone}
+            disabled={!supported}
+          />
+          <div className="role-actions">
+            <Card
+              as="button"
+              type="button"
+              interactive
+              className="role-card villager-role-card"
+              onClick={() => go("Capture")}
+            >
+              <span className="role-icon"><Icon name="user" size={26} /></span>
+              <span className="role-card-label">{t("villager")}</span>
+              <Icon name="arrowRight" size={20} className="role-arrow" />
+            </Card>
+            <Card
+              as="button"
+              type="button"
+              interactive
+              className="role-card sarpanch-role-card"
+              onClick={() => go("PanchayatMode")}
+            >
+              <span className="role-icon"><Icon name="leader" size={26} /></span>
+              <span className="role-card-label">{t("sarpanch")}</span>
+              <Icon name="arrowRight" size={20} className="role-arrow" />
+            </Card>
           </div>
-        )}
-        {showFallback && (
-          <div className="voice-fallback">
-            <p>{t("fallbackQuestion")}</p>
-            <div className="voice-action-buttons">
-              <button className="button button-primary" onClick={() => handleFallback("yes")}>{t("yes")}</button>
-              <button className="button button-secondary" onClick={() => handleFallback("no")}>{t("no")}</button>
-              <button className="button button-secondary" onClick={() => handleFallback("repeat")}>{t("repeat")}</button>
+          {!supported && <p className="voice-hint" role="status">{t("microphoneUnavailable")}</p>}
+          {voiceFeedback && (
+            <p className="voice-feedback" role="status">
+              {typeof voiceFeedback === "string"
+                ? t(voiceFeedback)
+                : `${t(voiceFeedback.key)} ${voiceFeedback.value}. ${t("confirmQuestion")}`}
+            </p>
+          )}
+          {confirmation && (
+            <div className="voice-confirmation">
+              <p>{t("heardValue")} <strong>{confirmation.value}</strong></p>
+              <p>{t("confirmQuestion")}</p>
+              <div className="voice-action-buttons">
+                <button className="button button-primary" onClick={() => acceptIntent(confirmation.intent)}>{t("yes")}</button>
+                <button className="button button-secondary" onClick={() => declineIntent(language)}>{t("no")}</button>
+                <button className="button button-secondary" onClick={() => {
+                  currentQuestion.current = t("confirmQuestion");
+                  currentLocale.current = language;
+                  startSession(t("confirmQuestion"), language, {
+                    announce: true,
+                    preserveConfirmation: true,
+                  });
+                }}>{t("repeat")}</button>
+              </div>
             </div>
-          </div>
-        )}
-      </div>
-      <div className="hero-art" aria-hidden="true">
-        <div className="sun-shape" />
-        <div className="paper-shape"><span /><span /><span /></div>
-        <div className="hero-stamp">{t("brandMark")}</div>
-        <div className="hero-sparkle sparkle-one">✳</div>
-        <div className="hero-sparkle sparkle-two">✳</div>
+          )}
+          {showFallback && (
+            <div className="voice-fallback">
+              <p>{t("fallbackQuestion")}</p>
+              <div className="voice-action-buttons">
+                <button className="button button-primary" onClick={() => handleFallback("yes")}>{t("yes")}</button>
+                <button className="button button-secondary" onClick={() => handleFallback("no")}>{t("no")}</button>
+                <button className="button button-secondary" onClick={() => handleFallback("repeat")}>{t("repeat")}</button>
+              </div>
+            </div>
+          )}
+        </div>
       </div>
     </section>
   );

@@ -20,6 +20,7 @@ import {
   scheduleReminder,
 } from "../lib/reminders.js";
 import { summarize } from "../lib/summarize.js";
+import Icon from "../components/ui/Icon.jsx";
 
 const hasAiApiKey = Boolean(import.meta.env?.VITE_AI_API_KEY);
 
@@ -33,7 +34,7 @@ function PageHeading({ eyebrow, title, description, onSpeak, t }) {
       </div>
       {onSpeak && (
         <button className="listen-button" onClick={onSpeak} aria-label={t("listenPage")}>
-          <span aria-hidden="true">🔊</span><span>{t("listen")}</span>
+          <Icon name="volume" size={20} /><span>{t("listen")}</span>
         </button>
       )}
     </div>
@@ -48,20 +49,20 @@ function Welcome({ go, t, speak, showVoiceUnavailable }) {
         <div className="section-heading">
           <div><p className="eyebrow">{t("tasksEyebrow")}</p><h2>{t("taskPrompt")}</h2></div>
           <button className="text-button" onClick={() => speak(`${t("taskPrompt")} ${t("welcomeDescription")}`)}>
-            🔊 {t("listen")}
+            <Icon name="volume" size={20} /> {t("listen")}
           </button>
         </div>
         <div className="task-grid">
-          <TaskCard icon="📄" title={t("capture")} detail={t("captureTaskDescription")} color="peach" onClick={() => go("Capture")} />
-          <TaskCard icon="✍️" title={t("form")} detail={t("formTaskDescription")} color="mint" onClick={() => go("Form")} />
-          <TaskCard icon="🔔" title={t("reminder")} detail={t("reminderTaskDescription")} color="lavender" onClick={() => go("Reminder")} />
-          <TaskCard icon="🏡" title={t("panchayat")} detail={t("panchayatTaskDescription")} color="yellow" onClick={() => go("PanchayatMode")} />
+          <TaskCard icon="scan" title={t("capture")} detail={t("captureTaskDescription")} color="peach" onClick={() => go("Capture")} />
+          <TaskCard icon="reply" title={t("form")} detail={t("formTaskDescription")} color="mint" onClick={() => go("Form")} />
+          <TaskCard icon="calendar" title={t("reminder")} detail={t("reminderTaskDescription")} color="lavender" onClick={() => go("Reminder")} />
+          <TaskCard icon="village" title={t("panchayat")} detail={t("panchayatTaskDescription")} color="yellow" onClick={() => go("PanchayatMode")} />
         </div>
       </section>
       <div className="trust-note">
-        <span aria-hidden="true">🔒</span>
+        <Icon name="shield" size={24} />
         <p><strong>{t("trustTitle")}</strong><br />{t("trustText")}</p>
-        <span className="trust-arrow" aria-hidden="true">→</span>
+        <Icon name="arrowRight" size={20} className="trust-arrow" />
       </div>
     </>
   );
@@ -70,9 +71,9 @@ function Welcome({ go, t, speak, showVoiceUnavailable }) {
 function TaskCard({ icon, title, detail, color, onClick }) {
   return (
     <button className="task-card" onClick={onClick}>
-      <span className={`task-icon ${color}`} aria-hidden="true">{icon}</span>
+      <span className={`task-icon ${color}`}><Icon name={icon} size={22} /></span>
       <span className="task-card-copy"><strong>{title}</strong><small>{detail}</small></span>
-      <span className="card-arrow" aria-hidden="true">↗</span>
+      <span className="card-arrow"><Icon name="arrowRight" size={20} /></span>
     </button>
   );
 }

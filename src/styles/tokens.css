@@ -1,0 +1,101 @@
+:root {
+  color-scheme: light;
+  --color-primary: #123b5d;
+  --color-primary-hover: #0c2e49;
+  --color-accent: #e7a23c;
+  --color-accent-ink: #673500;
+  --color-success: #145a37;
+  --color-success-soft: #e8f4eb;
+  --color-warning: #744000;
+  --color-warning-soft: #fff1d2;
+  --color-danger: #84251e;
+  --color-danger-soft: #fce8e6;
+  --color-page: #f6f5f0;
+  --color-surface: #fffefa;
+  --color-neutral-50: #f7f8f8;
+  --color-neutral-100: #eceff1;
+  --color-neutral-200: #d7dde1;
+  --color-neutral-400: #697783;
+  --color-neutral-600: #47545f;
+  --color-neutral-800: #263746;
+  --color-ink: #172b3b;
+  --color-border: #dce2e5;
+  --radius-card: 16px;
+  --radius-panel: 24px;
+  --radius-control: 12px;
+  --shadow-soft: 0 8px 24px rgb(22 43 59 / 8%);
+  --shadow-raised: 0 14px 36px rgb(22 43 59 / 12%);
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 24px;
+  --space-6: 32px;
+  --space-7: 48px;
+  --type-small: 16px;
+  --type-body: 20px;
+  --type-large: 24px;
+  --type-heading: 32px;
+  --type-display: 40px;
+  --type-title-mobile: 32px;
+  --type-title-wide: 42px;
+  --type-page-title: 36px;
+  --type-section: 24px;
+}
+
+.app-shell {
+  --type-body: 20px;
+  --type-small: 16px;
+}
+
+.app-shell[data-text-scale="-1"] {
+  --type-body: 18px;
+  --type-small: 15px;
+  --type-title-mobile: 30px;
+  --type-title-wide: 40px;
+  --type-page-title: 34px;
+  --type-section: 22px;
+}
+
+.app-shell[data-text-scale="1"] {
+  --type-body: 22px;
+  --type-small: 18px;
+  --type-title-mobile: 34px;
+  --type-title-wide: 46px;
+  --type-page-title: 40px;
+  --type-section: 26px;
+}
+
+.app-shell[data-text-scale="2"] {
+  --type-body: 24px;
+  --type-small: 20px;
+  --type-title-mobile: 36px;
+  --type-title-wide: 50px;
+  --type-page-title: 44px;
+  --type-section: 28px;
+}
+
+.app-shell[data-contrast="high"] {
+  --color-primary: #001b31;
+  --color-primary-hover: #000e19;
+  --color-accent: #6b3500;
+  --color-accent-ink: #492300;
+  --color-success: #00421f;
+  --color-success-soft: #fff;
+  --color-warning: #512800;
+  --color-warning-soft: #fff;
+  --color-danger: #690c05;
+  --color-danger-soft: #fff;
+  --color-page: #fff;
+  --color-surface: #fff;
+  --color-neutral-50: #fff;
+  --color-neutral-100: #fff;
+  --color-neutral-200: #000;
+  --color-neutral-400: #222;
+  --color-neutral-600: #111;
+  --color-neutral-800: #000;
+  --color-ink: #000;
+  --color-border: #000;
+  --shadow-soft: 0 0 0 1px #000;
+  --shadow-raised: 0 0 0 2px #000;
+}

@@ -1,5 +1,8 @@
 import { useEffect, useState } from "react";
 import Brand from "./components/Brand.jsx";
+import Button from "./components/ui/Button.jsx";
+import Icon from "./components/ui/Icon.jsx";
+import IconButton from "./components/ui/IconButton.jsx";
 import { PanchayatCasesProvider } from "./contexts/PanchayatCasesContext.jsx";
 import LanguageSelector from "./i18n/LanguageSelector.jsx";
 import { useLanguage } from "./i18n/LanguageContext.jsx";
@@ -8,15 +11,17 @@ import { speak as browserSpeak, speakTwice as browserSpeakTwice } from "./lib/sp
 import ScreenContent from "./screens/ScreenContent.jsx";
 
 const navigation = [
-  { screen: "Welcome", label: "home", icon: "⌂" },
-  { screen: "Capture", label: "capture", icon: "▤" },
-  { screen: "Form", label: "form", icon: "✎" },
-  { screen: "Reminder", label: "reminder", icon: "♧" },
-  { screen: "PanchayatMode", label: "panchayat", icon: "⌂" },
+  { screen: "Welcome", label: "home", icon: "home" },
+  { screen: "Capture", label: "scan", icon: "scan" },
+  { screen: "Form", label: "reply", icon: "reply" },
+  { screen: "Reminder", label: "reminder", icon: "calendar" },
+  { screen: "PanchayatMode", label: "panchayat", icon: "village" },
 ];
 
 function AppContent() {
   const [screen, setScreen] = useState("Welcome");
+  const [textScale, setTextScale] = useState(0);
+  const [highContrast, setHighContrast] = useState(false);
   const [selectedDocumentId, setSelectedDocumentId] = useState(null);
   const [documentAnalysis, setDocumentAnalysis] = useState(null);
   const [panchayatAction, setPanchayatAction] = useState(null);
@@ -83,14 +88,47 @@ function AppContent() {
   }
 
   return (
-    <div className="app-shell">
+    <div
+      className="app-shell"
+      data-text-scale={textScale}
+      data-contrast={highContrast ? "high" : "normal"}
+    >
       <header className="topbar">
         <Brand />
         <div className="topbar-actions">
           <LanguageSelector />
-          <button className="profile-button" aria-label={t("profile")}>
-            {t("brandMark")}
-          </button>
+          <div className="text-size-controls" role="group" aria-label={t("textSizeControls")}>
+            <Button
+              variant="secondary"
+              size="utility"
+              className="text-size-button"
+              type="button"
+              aria-label={t("decreaseTextSize")}
+              onClick={() => setTextScale((value) => Math.max(-1, value - 1))}
+              disabled={textScale <= -1}
+            >
+              A−
+            </Button>
+            <Button
+              variant="secondary"
+              size="utility"
+              className="text-size-button"
+              type="button"
+              aria-label={t("increaseTextSize")}
+              onClick={() => setTextScale((value) => Math.min(2, value + 1))}
+              disabled={textScale >= 2}
+            >
+              A+
+            </Button>
+          </div>
+          <IconButton
+            icon="contrast"
+            size="large"
+            className="contrast-toggle"
+            label={t("highContrast")}
+            aria-pressed={highContrast}
+            onClick={() => setHighContrast((value) => !value)}
+          />
         </div>
       </header>
       <div className="app-layout">
@@ -103,17 +141,19 @@ function AppContent() {
                 className={`nav-item${screen === item.screen ? " active" : ""}`}
                 onClick={() => go(item.screen)}
               >
-                <span className="nav-icon" aria-hidden="true">{item.icon}</span>
+                <span className="nav-icon"><Icon name={item.icon} size={20} /></span>
                 <span>{t(item.label)}</span>
                 {screen === item.screen && <span className="nav-indicator" />}
               </button>
             ))}
           </nav>
           <div className="sidebar-help">
-            <span aria-hidden="true">💬</span>
+            <Icon name="chat" size={24} />
             <strong>{t("sidebarHelpTitle")}</strong>
             <small>{t("sidebarHelpText")}</small>
-            <button onClick={() => go("PanchayatMode")}>{t("sidebarHelpAction")} →</button>
+            <button onClick={() => go("PanchayatMode")}>
+              {t("sidebarHelpAction")} <Icon name="arrowRight" size={18} />
+            </button>
           </div>
           <div className="sidebar-footer">{t("sidebarFooter")}</div>
         </aside>
@@ -150,7 +190,7 @@ function AppContent() {
             className={screen === item.screen ? "active" : ""}
             onClick={() => go(item.screen)}
           >
-            <span aria-hidden="true">{item.icon}</span>
+            <Icon name={item.icon} size={22} />
             <small>{t(item.label)}</small>
           </button>
         ))}
