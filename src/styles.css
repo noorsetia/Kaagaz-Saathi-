@@ -21,7 +21,8 @@
 }
 
 :root {
-  font-family: "Noto Sans Devanagari", "Noto Sans Gurmukhi", "Noto Sans", system-ui, sans-serif;
+  --app-font: "Noto Sans Devanagari", system-ui, sans-serif;
+  font-family: var(--app-font);
   color: #202b26;
   background: #f7f6f1;
   font-synthesis: none;
@@ -32,6 +33,8 @@
   --muted: #65736a;
   --line: #e5e8df;
 }
+:root:lang(pa) { --app-font: "Noto Sans Gurmukhi", system-ui, sans-serif; }
+:root:lang(en) { --app-font: "Noto Sans", system-ui, sans-serif; }
 
 * { box-sizing: border-box; }
 body { margin: 0; min-width: 320px; min-height: 100vh; }
@@ -775,14 +778,29 @@ button:focus-visible, input:focus-visible, select:focus-visible, a:focus-visible
 }
 @media (max-width: 719px) {
   button { min-height: 56px; }
+  .button, .brand { min-height: 56px; }
   input:not([type="file"]), select, textarea { min-height: 56px; }
   .language-select, .language-select select { min-height: 56px; }
   .profile-button { width: 56px; height: 56px; }
   .mic-button { width: 56px; height: 56px; flex-basis: 56px; }
+  .text-button, .listen-button, .reminder-day-option { min-height: 56px; }
   .mobile-nav { min-height: 70px; }
   .mobile-nav button { min-width: 0; min-height: 56px; flex: 1; }
-  .mobile-nav button small { font-size: 11px; }
+  .mobile-nav button small { font-size: 12px; }
+  .extracted-text summary, .case-procedure-details > summary { min-height: 56px; }
   .greeting-bar { font-size: 14px; }
+  .eyebrow, .camera-frame span, .sample-letter-button span,
+  .document-tag, .list-label, .helper-note,
+  .reading-status, .fraud-signal-card .eyebrow,
+  .analysis-summary h2, .extracted-text summary, .extracted-text p,
+  .ai-note, .icon-action-button small, .notice-box p,
+  .step-count, .reminder-days > p, .reminder-day-option,
+  .reply-values dt, .case-card-heading .eyebrow,
+  .procedure-guidance-note, .form-error, .speech-feedback,
+  .page-footer {
+    font-size: 14px;
+  }
+  .task-card-copy small, .document-copy small { font-size: 13px; }
   .hero-copy > p:not(.eyebrow), .page-description,
   .explanation-card > p, .check-list li, .fraud-reasons,
   .analysis-summary p, .follow-up-card > p,
@@ -791,7 +809,6 @@ button:focus-visible, input:focus-visible, select:focus-visible, a:focus-visible
     font-size: 14px;
   }
   .task-card-copy strong, .document-copy strong { font-size: 13px; }
-  .task-card-copy small, .document-copy small { font-size: 12px; }
 }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { scroll-behavior: auto !important; transition-duration: .01ms !important; animation-duration: .01ms !important; }

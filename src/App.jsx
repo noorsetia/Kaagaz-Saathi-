@@ -26,6 +26,8 @@ function AppContent() {
   useEffect(() => {
     window.document.documentElement.lang = language;
     window.document.title = t("pageTitle");
+    const description = window.document.querySelector('meta[name="description"]');
+    if (description) description.content = t("pageDescription");
   }, [language, t]);
 
   function go(nextScreen, nextDocument = null) {

@@ -9,6 +9,7 @@ import { sortCasesByDeadline } from "../lib/cases.js";
 import { confirmHeardValue } from "../lib/confirm.js";
 import { explainOfficialTerms } from "../lib/glossary.js";
 import { fraudCheck } from "../lib/fraudCheck.js";
+import { formatAmount, formatDate } from "../lib/formatValues.js";
 import { matchIntent } from "../lib/intent.js";
 import { getProcedure, getProcedureStepsForAllLanguages } from "../lib/procedures.js";
 import {
@@ -222,7 +223,11 @@ function AnalysisResult({ analysis, catalogDocument, go, language, speak, speakT
   const [caseSaved, setCaseSaved] = useState(false);
   const { fraud, summary } = analysis;
   const reasons = fraud.reasons.map((key) => explainOfficialTerms(t(key), language));
-  const valuesToSpeak = [...summary.amounts, ...summary.dates];
+  const localizedAmounts = summary.amounts.map((amount) =>
+    formatAmount(amount, language, t("currencyRupees")));
+  const localizedDates = summary.dates.map((date) =>
+    formatDate(date, language, t("monthNames")));
+  const valuesToSpeak = [...localizedAmounts, ...localizedDates];
   const signalKey = `fraudLevel${fraud.level[0].toUpperCase()}${fraud.level.slice(1)}`;
   const summaryHeading = analysis.displayTitle ?? t(summary.whatKey);
   const explainedSummaryHeading = explainOfficialTerms(summaryHeading, language);
@@ -293,14 +298,14 @@ function AnalysisResult({ analysis, catalogDocument, go, language, speak, speakT
           <div className="analysis-highlights">
             <h2>{t("amountsHeading")}</h2>
             <div className="analysis-highlight-grid">
-              {summary.amounts.map((amount) => <strong key={amount}>{amount}</strong>)}
+              {localizedAmounts.map((amount) => <strong key={amount}>{amount}</strong>)}
             </div>
           </div>
         )}
         <div className="analysis-highlights">
           <h2>{t("summaryDeadline")}</h2>
           <div className="analysis-highlight-grid">
-            {(summary.dates.length ? summary.dates : [t("noDateFound")]).map((date) => (
+            {(localizedDates.length ? localizedDates : [t("noDateFound")]).map((date) => (
               <strong key={date}>{date}</strong>
             ))}
           </div>
@@ -364,21 +369,27 @@ function AnalysisResult({ analysis, catalogDocument, go, language, speak, speakT
 
 function FollowUpQuestions({ analysis, language, speak, t }) {
   const [question, setQuestion] = useState("");
+  const [selectedSuggestion, setSelectedSuggestion] = useState(null);
   const [voiceError, setVoiceError] = useState("");
   const recognition = useSpeechRecognition(speechLocales[language]);
   const speechRecognitionSupported = supportsSpeechRecognition();
   const handledTranscript = useRef("");
-  const answer = question
-    ? answerFollowUp(question, { summary: analysis.summary }, t)
+  const currentQuestion = selectedSuggestion !== null
+    ? t("followUpQuestions")[selectedSuggestion]
+    : question;
+  const answer = currentQuestion
+    ? answerFollowUp(currentQuestion, { summary: analysis.summary, language }, t)
     : "";
 
-  function submitQuestion(value) {
+  function submitQuestion(value, suggestionIndex = null) {
     const trimmedQuestion = value.trim();
     if (!trimmedQuestion) return;
     setQuestion(trimmedQuestion);
+    setSelectedSuggestion(suggestionIndex);
     setVoiceError("");
     const reply = answerFollowUp(trimmedQuestion, {
       summary: analysis.summary,
+      language,
     }, t);
     speak(reply, language);
   }
@@ -407,7 +418,7 @@ function FollowUpQuestions({ analysis, language, speak, t }) {
 
   function submitTypedQuestion(event) {
     event.preventDefault();
-    submitQuestion(question);
+    submitQuestion(currentQuestion);
   }
 
   return (
@@ -415,16 +426,19 @@ function FollowUpQuestions({ analysis, language, speak, t }) {
       <h2>{t("followUpTitle")}</h2>
       <p>{t("followUpPrompt")}</p>
       <div className="follow-up-questions">
-        {t("followUpQuestions").map((suggestion) => (
-          <button key={suggestion} className="follow-up-question" onClick={() => submitQuestion(suggestion)}>
+        {t("followUpQuestions").map((suggestion, index) => (
+          <button key={suggestion} className="follow-up-question" onClick={() => submitQuestion(suggestion, index)}>
             {suggestion}
           </button>
         ))}
       </div>
       <form className="follow-up-input" onSubmit={submitTypedQuestion}>
         <input
-          value={question}
-          onChange={(event) => setQuestion(event.target.value)}
+          value={currentQuestion}
+          onChange={(event) => {
+            setQuestion(event.target.value);
+            setSelectedSuggestion(null);
+          }}
           placeholder={t("followUpPlaceholder")}
           aria-label={t("followUpPlaceholder")}
         />
@@ -1040,7 +1054,7 @@ function PanchayatMode({ go, speak, language, t, action, showVoiceUnavailable })
     }
     const spokenCases = pendingCases.map((caseItem) => {
       const deadline = caseItem.deadline
-        ? `${t("caseDeadlineLabel")} ${caseItem.deadline}`
+        ? `${t("caseDeadlineLabel")} ${formatDate(caseItem.deadline, language, t("monthNames"))}`
         : t("noDateFound");
       return t("pendingCaseSpeech")
         .replace("{title}", explainOfficialTerms(t(caseItem.titleKey ?? caseItem.title), language))
@@ -1091,7 +1105,9 @@ function PanchayatMode({ go, speak, language, t, action, showVoiceUnavailable })
                   </p>
                   <p className="case-deadline-line">
                     <strong>{t("caseDeadlineLabel")}:</strong>{" "}
-                    {caseItem.deadline ?? t("noDateFound")}
+                    {caseItem.deadline
+                      ? formatDate(caseItem.deadline, language, t("monthNames"))
+                      : t("noDateFound")}
                   </p>
                   <details className="case-procedure-details">
                     <summary>{t("caseProcedureTitle")}</summary>

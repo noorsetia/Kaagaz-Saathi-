@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
-import test from "node:test";
+import { test } from "vitest";
 import { strings } from "../i18n/strings.js";
 import { answerFollowUp } from "./answers.js";
 import { deadlineSortValue, sortCasesByDeadline } from "./cases.js";
@@ -32,10 +32,11 @@ test("translated quick questions resolve to grounded answers in Hindi and Punjab
   const summary = summarize("Bank notice: pay Rs 2,500 by 05/12/2026.");
   for (const locale of ["hi", "pa"]) {
     const t = (key) => strings[locale][key];
-    assert.match(answerFollowUp(strings[locale].followUpQuestions[0], { summary }, t), /2,500/u);
-    assert.match(answerFollowUp(strings[locale].followUpQuestions[1], { summary }, t), /CSC/u);
-    assert.match(answerFollowUp(strings[locale].followUpQuestions[2], { summary }, t), /CSC/u);
-    assert.match(answerFollowUp(strings[locale].followUpQuestions[3], { summary }, t), /05\/12\/2026/u);
+    const context = { summary, language: locale };
+    assert.match(answerFollowUp(strings[locale].followUpQuestions[0], context, t), /2,500/u);
+    assert.doesNotMatch(answerFollowUp(strings[locale].followUpQuestions[1], context, t), /[A-Za-z]/u);
+    assert.doesNotMatch(answerFollowUp(strings[locale].followUpQuestions[2], context, t), /[A-Za-z]/u);
+    assert.match(answerFollowUp(strings[locale].followUpQuestions[3], context, t), /05\/12\/2026/u);
   }
 });
 

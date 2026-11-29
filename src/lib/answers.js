@@ -1,4 +1,5 @@
 import { levenshtein } from "./intent.js";
+import { formatAmount, formatDate } from "./formatValues.js";
 
 const questionPhrases = {
   money: [
@@ -67,12 +68,14 @@ function interpolate(template, values) {
   );
 }
 
-export function answerFollowUp(question, { summary }, t) {
+export function answerFollowUp(question, { summary, language = "en" }, t) {
   const intent = findIntent(question);
 
   if (intent === "money") {
     if (summary.amounts.length) {
-      return interpolate(t("answerMoneyKnown"), { amount: summary.amounts.join(", ") });
+      const amounts = summary.amounts
+        .map((amount) => formatAmount(amount, language, t("currencyRupees")));
+      return interpolate(t("answerMoneyKnown"), { amount: amounts.join(", ") });
     }
     return t("answerMoneyUnknown");
   }
@@ -88,7 +91,8 @@ export function answerFollowUp(question, { summary }, t) {
 
   if (intent === "deadline") {
     if (summary.deadline) {
-      return interpolate(t("answerDeadlineKnown"), { date: summary.deadline });
+      const date = formatDate(summary.deadline, language, t("monthNames"));
+      return interpolate(t("answerDeadlineKnown"), { date });
     }
     return t("answerDeadlineUnknown");
   }

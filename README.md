@@ -1,44 +1,88 @@
 # Kaagaz Saathi
 
-Kaagaz Saathi is a voice-first helper for understanding official paperwork in India. It uses browser speech features and Tesseract.js OCR with bundled English, Hindi, and Punjabi data; it does not require API keys or a `.env` file.
+Kaagaz Saathi is a mobile-first, voice-first assistant that helps people in India understand official paperwork in simple language. The interface is available in Hindi, Punjabi, and English. Document analysis runs locally in the browser and does not require an API key, account, or `.env` file.
 
-## Run with Docker
+## Features
+
+- Choose Hindi, Punjabi, or English; supported spoken scripts can switch the interface language.
+- Ask for help by voice or touch controls, with text entry available as a fallback.
+- Capture a document with the rear camera, select a photo, or try one of three sample letters.
+- Read English, Hindi, and Punjabi printed text in the browser, then see a rule-based fraud signal, extracted amounts/dates, and a short summary.
+- Fill a reply form, create a Unicode PDF, share a reviewed summary through WhatsApp, and export a calendar reminder.
+- Save analyzed documents as Panchayat cases, review general procedures, track pending/done status, and create villager application drafts.
+- Keep personal form data, reminders, and Panchayat cases in page memory only. The app does not upload documents or persist personal data.
+
+## Run from a clean clone
+
+Docker is the simplest option and does not need Node.js on the host:
 
 ```sh
+git clone https://github.com/noorsetia/Kaagaz-Saathi-.git
+cd Kaagaz-Saathi-
 docker compose up --build
 ```
 
-Then open [http://localhost:3000](http://localhost:3000).
+Open [http://localhost:3000](http://localhost:3000). No `.env` file or secret key is needed. Stop the service with `Ctrl+C`; use `docker compose down` to remove its container.
 
-## Run locally
+To run locally with Node.js 20 or newer:
 
 ```sh
+git clone https://github.com/noorsetia/Kaagaz-Saathi-.git
+cd Kaagaz-Saathi-
 npm ci
 npm run dev
 ```
 
-Open the local URL printed by Vite. To create a production build, run `npm run build`.
+Open the local URL printed by Vite. Run the tests and production build with:
 
-## Reading a document
+```sh
+npm test
+npm run build
+npm run preview
+```
 
-On the Capture screen, use the rear-facing camera, choose a photo from the gallery, or try one of the three sample letters. OCR runs in the browser; photos are not uploaded. The Tesseract worker, WebAssembly core, and language data are bundled in `public/`, so normal reading works without a network connection. If a local OCR asset is missing, the app tries Tesseract's default CDN; it shows an offline message if that fallback cannot load.
+An optional `.env` is not required. The example API-key variable is intentionally unused: the AI explainer is not connected, and all current analysis uses local rules.
 
-Camera access requires a secure browser context (localhost or HTTPS). Gallery selection and sample letters remain available if camera access is unavailable.
+## Tech stack
 
-The optional AI explainer is not configured by default. When `VITE_AI_API_KEY` is unset, the app displays a notice and continues with the local rule-based checks; it makes no AI API calls.
+- React 18 and Vite 6, written in JavaScript.
+- Web Speech API for browser speech recognition and speech synthesis where supported.
+- Tesseract.js with bundled English, Hindi, and Punjabi language data for client-side OCR.
+- jsPDF and bundled Noto Sans fonts for Unicode reply/application PDFs.
+- Nginx Alpine for the Docker production image, including SPA route fallback, gzip compression, and long-lived static asset caching.
+- Vitest for unit tests.
 
-## Screens
+## How the requirements are met
 
-The welcome screen links to document capture, an explanation, a form helper, reminders, and Panchayat mode. The screens are client-side, and no document is uploaded.
+| Requirement | Implementation |
+| --- | --- |
+| Recover from render failures | A React Error Boundary logs rendering errors and presents a translated reload screen rather than leaving a blank root. |
+| Mobile usability | Mobile styles use 56px minimum controls and larger body copy. The layout is checked at 360px for horizontal overflow and undersized interactive targets. |
+| Hindi and Punjabi UI | Visible interface copy is in the locale dictionaries; the Hindi and Punjabi strings and procedure text avoid Latin-script copy. OCR text remains as printed on the source document. |
+| Automated tests | `npm test` runs Vitest. Tests cover fraud signals, summary extraction, script-based language detection, and spoken intents in three or more sample cases each. |
+| Fast initial load | OCR and PDF modules load only when those features are used. Fonts are local with `font-display: swap`; Vite minifies bundles and Nginx compresses responses. OCR language data is loaded only when a photo is read. |
+| No-key startup | No API calls are required to render the app, switch languages, open a sample, or use local rule-based document analysis. |
+| More than 300 lines of project code | Application behavior is implemented in the `src/` modules and screens; template boilerplate is not used. |
 
-## Panchayat mode
+## Document reading and privacy
 
-Leaders can save an analyzed document as a case, review its deadline and general procedure steps, and mark it pending or done. Cases stay in React memory only and are cleared when the app is closed or refreshed. The “read pending work” action can speak case titles and deadlines when browser speech is available.
+Camera access requires HTTPS or localhost and user permission. Gallery selection and sample letters work without camera access. The Tesseract worker, WebAssembly core, and compressed language data are shipped under `public/`; OCR normally works offline after the app assets are available. If bundled OCR assets fail to initialize, the app attempts the default CDN and reports an error if it cannot connect.
 
-Panchayat mode also creates a draft application PDF for a villager. Review the draft and confirm requirements with the local office before submitting it. Procedure steps and timelines are general guidance, not guarantees; confirm them with the relevant local office.
+OCR, summaries, and fraud signals are best-effort assistance, not legal, financial, or official determinations. Printed text, image quality, and OCR accuracy affect results. Review the original letter and confirm suspicious requests with the official bank or local office. Panchayat procedures and timelines are general guidance and must be confirmed locally.
 
-## Reply forms and reminders
+The browser speech APIs and available voices vary by browser, operating system, and language. The app keeps typed alternatives when speech recognition is unavailable. Notifications and speech reminders require the app to remain open; for reminders while it is closed, download and import the `.ics` file into a calendar app.
 
-The reply form collects a name, village, and amount in page memory only. It can create a locally downloaded PDF with embedded Noto Sans fonts or open a WhatsApp share link when you choose those actions. The Noto fonts and their SIL Open Font License notices are bundled in `public/fonts/`.
+## Known limitations
 
-Reminder notifications and speech work only while the app remains open, and browser notification permission may be needed. To receive a reminder after closing the app, download the `.ics` file and import it into a calendar app; calendar alerts depend on that app's settings. Reminder details are not saved by Kaagaz Saathi.
+- The interface currently supports Hindi, Punjabi, and English; speech recognition depends on browser support and installed voices.
+- OCR is intended for printed documents. Handwriting, low light, folds, and unusual layouts can reduce accuracy.
+- Fraud checks are keyword rules and can miss or incorrectly flag requests. A green signal is not proof that a document is safe.
+- Data held in React state is cleared on refresh or when the page is closed. No server-side case synchronization is provided.
+- A sub-three-second first render depends on device, network, and hosting performance; OCR models and PDF code are deferred, but cannot be made instantaneous on every connection.
+
+## Roadmap
+
+- Explore WhatsApp voice-note intake with explicit consent and privacy safeguards.
+- Expand the interface and speech experience toward all 22 scheduled Indian languages.
+- Improve support for handwritten land and revenue records, including jamabandi and girdawari documents.
+- Add accessibility testing with community users and validate official guidance with local service offices.

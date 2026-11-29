@@ -33,13 +33,13 @@ function normalize(text) {
   return text
     .normalize("NFC")
     .toLocaleLowerCase()
-    .replace(/[^\p{L}\p{N}\s]/gu, " ")
+    .replace(/[^\p{L}\p{M}\p{N}\s]/gu, " ")
     .replace(/\s+/g, " ")
     .trim();
 }
 
 function tokens(text) {
-  return normalize(text).match(/[\p{L}\p{N}]+/gu) ?? [];
+  return normalize(text).match(/[\p{L}\p{M}\p{N}]+/gu) ?? [];
 }
 
 export function levenshtein(left, right) {
@@ -93,6 +93,7 @@ export function matchIntent(transcript) {
   const inputTokens = tokens(input);
   if (!input) return { intent: null, confidence: 0, matchedPhrase: "" };
 
+  const exactMatches = [];
   for (const [intent, phrases] of Object.entries(keywords)) {
     for (const phrase of phrases) {
       const normalizedPhrase = normalize(phrase);
@@ -101,8 +102,23 @@ export function matchIntent(transcript) {
         || inputTokens.some((_, index) =>
           inputTokens.slice(index, index + phraseTokens.length).join(" ") === normalizedPhrase);
 
-      if (hasExactPhrase) return { intent, confidence: 1, matchedPhrase: phrase };
+      if (hasExactPhrase) {
+        exactMatches.push({
+          intent,
+          confidence: 1,
+          matchedPhrase: phrase,
+          specificity: phraseTokens.length,
+          priority: intent === "yes" || intent === "no" ? 0 : 1,
+        });
+      }
     }
+  }
+
+  if (exactMatches.length) {
+    exactMatches.sort((left, right) =>
+      right.specificity - left.specificity || right.priority - left.priority);
+    const { intent, confidence, matchedPhrase } = exactMatches[0];
+    return { intent, confidence, matchedPhrase };
   }
 
   let closest = { intent: null, confidence: 0, matchedPhrase: "" };

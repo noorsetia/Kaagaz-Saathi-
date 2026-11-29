@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
-import test from "node:test";
+import { test } from "vitest";
 import { fraudCheck } from "./fraudCheck.js";
 import { summarize } from "./summarize.js";
 import { strings } from "../i18n/strings.js";
