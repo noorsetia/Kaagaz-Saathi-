@@ -27,6 +27,9 @@ export function parseReminderLeadDays(text) {
 }
 
 export function getReminderTriggerAt(dueDate, daysBefore) {
+  if (!reminderLeadOptions.includes(daysBefore)) {
+    throw new Error("Reminder lead time must be one, three, or seven days");
+  }
   const dueAt = new Date(`${dueDate}T09:00:00+05:30`);
   if (Number.isNaN(dueAt.getTime())) throw new Error("A valid due date is required");
   return new Date(dueAt.getTime() - daysBefore * 24 * 60 * 60 * 1000);
@@ -66,16 +69,36 @@ function formatIcsDate(date) {
   return date.toISOString().replace(/[-:]/gu, "").replace(/\.\d{3}/u, "");
 }
 
+function foldIcsLine(line) {
+  const chunks = [];
+  let chunk = "";
+  let byteLength = 0;
+  for (const character of line) {
+    const characterLength = new TextEncoder().encode(character).length;
+    if (byteLength + characterLength > 75) {
+      chunks.push(chunk);
+      chunk = ` ${character}`;
+      byteLength = characterLength + 1;
+    } else {
+      chunk += character;
+      byteLength += characterLength;
+    }
+  }
+  chunks.push(chunk);
+  return chunks;
+}
+
 export function createIcsContent({ task, triggerAt, dueDate, daysBefore, calendarTitle, description }) {
   const endAt = new Date(triggerAt.getTime() + 15 * 60 * 1000);
   const stamp = formatIcsDate(new Date());
-  return [
+  const uid = `${formatIcsDate(triggerAt)}-${Math.random().toString(36).slice(2)}@kaagaz-saathi`;
+  const lines = [
     "BEGIN:VCALENDAR",
     "VERSION:2.0",
     "PRODID:-//Kaagaz Saathi//Reminders//EN",
     "CALSCALE:GREGORIAN",
     "BEGIN:VEVENT",
-    `UID:${formatIcsDate(triggerAt)}-${encodeURIComponent(task)}@kaagaz-saathi`,
+    `UID:${uid}`,
     `DTSTAMP:${stamp}`,
     `DTSTART:${formatIcsDate(triggerAt)}`,
     `DTEND:${formatIcsDate(endAt)}`,
@@ -89,5 +112,6 @@ export function createIcsContent({ task, triggerAt, dueDate, daysBefore, calenda
     "END:VEVENT",
     "END:VCALENDAR",
     "",
-  ].join("\r\n");
+  ];
+  return lines.flatMap(foldIcsLine).join("\r\n");
 }

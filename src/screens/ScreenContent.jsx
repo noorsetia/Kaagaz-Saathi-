@@ -333,11 +333,13 @@ function AnalysisResult({ analysis, catalogDocument, go, language, speak, speakT
 
 function FollowUpQuestions({ analysis, language, speak, t }) {
   const [question, setQuestion] = useState("");
-  const [answer, setAnswer] = useState("");
   const [voiceError, setVoiceError] = useState("");
   const recognition = useSpeechRecognition(speechLocales[language]);
   const speechRecognitionSupported = supportsSpeechRecognition();
   const handledTranscript = useRef("");
+  const answer = question
+    ? answerFollowUp(question, { summary: analysis.summary }, t)
+    : "";
 
   function submitQuestion(value) {
     const trimmedQuestion = value.trim();
@@ -347,8 +349,13 @@ function FollowUpQuestions({ analysis, language, speak, t }) {
     const reply = answerFollowUp(trimmedQuestion, {
       summary: analysis.summary,
     }, t);
-    setAnswer(reply);
     speak(reply, language);
+  }
+
+  function startListening() {
+    handledTranscript.current = "";
+    setVoiceError("");
+    recognition.start();
   }
 
   useEffect(() => {
@@ -395,13 +402,14 @@ function FollowUpQuestions({ analysis, language, speak, t }) {
           <button
             className="button button-secondary"
             type="button"
-            onClick={() => recognition.listening ? recognition.stop() : recognition.start()}
+            onClick={() => recognition.listening ? recognition.stop() : startListening()}
             aria-pressed={recognition.listening}
           >
             {recognition.listening ? t("microphoneListening") : t("followUpAskVoice")}
           </button>
         )}
       </form>
+      {!speechRecognitionSupported && <p className="speech-feedback">{t("followUpVoiceUnsupported")}</p>}
       {voiceError && <p className="speech-feedback" role="status">{t(voiceError)}</p>}
       {answer && <div className="follow-up-answer" role="status"><strong>{t("followUpAnswerLabel")}</strong><p>{answer}</p></div>}
     </section>
@@ -741,10 +749,9 @@ function Reminder({ speak, language, t, showVoiceUnavailable }) {
         permission = "denied";
       }
     }
-    const notificationNote = permission === "granted"
+    setPermissionNote(permission === "granted"
       ? ""
-      : t(notificationSupported ? "reminderPermissionError" : "reminderNotificationUnavailable");
-    setPermissionNote(notificationNote);
+      : notificationSupported ? "reminderPermissionError" : "reminderNotificationUnavailable");
     const reminder = {
       task: task.trim(),
       triggerAt,
@@ -779,8 +786,10 @@ function Reminder({ speak, language, t, showVoiceUnavailable }) {
     const link = window.document.createElement("a");
     link.href = url;
     link.download = "kaagaz-saathi-reminder.ics";
+    window.document.body.append(link);
     link.click();
-    URL.revokeObjectURL(url);
+    link.remove();
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
 
   return (
@@ -797,7 +806,7 @@ function Reminder({ speak, language, t, showVoiceUnavailable }) {
           <span aria-hidden="true">🔔</span>
           <h2>{t("reminderScheduled")}</h2>
           <p>{t("reminderScheduledText")}</p>
-          {permissionNote && <p className="form-error" role="status">{permissionNote}</p>}
+          {permissionNote && <p className="form-error" role="status">{t(permissionNote)}</p>}
           <button className="button button-primary" onClick={downloadCalendarFile}>
             {t("reminderDownloadCalendar")}
           </button>

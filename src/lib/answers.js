@@ -4,12 +4,13 @@ const questionPhrases = {
   money: [
     "what if i don't have the money", "what if i do not have the money", "can't pay",
     "cannot pay", "no money", "पैसे नहीं हैं", "पैसा नहीं है", "रकम नहीं है",
-    "ਮੇਰੇ ਕੋਲ ਪੈਸੇ ਨਹੀਂ", "ਪੈਸੇ ਨਹੀਂ ਹਨ", "ਰਕਮ ਨਹੀਂ ਹੈ",
+    "पैसे न हों तो क्या करें", "ਮੇਰੇ ਕੋਲ ਪੈਸੇ ਨਹੀਂ", "ਪੈਸੇ ਨਹੀਂ ਹਨ", "ਰਕਮ ਨਹੀਂ ਹੈ",
+    "ਪੈਸੇ ਨਾ ਹੋਣ ਤਾਂ ਕੀ ਕਰਾਂ",
   ],
   where: [
     "where do i go", "where should i go", "which office", "where to go",
-    "कहाँ जाऊँ", "कहां जाऊं", "किस दफ़्तर", "किस कार्यालय",
-    "ਮੈਂ ਕਿੱਥੇ ਜਾਵਾਂ", "ਕਿੱਥੇ ਜਾਣਾ", "ਕਿਹੜੇ ਦਫ਼ਤਰ",
+    "कहाँ जाऊँ", "कहां जाऊं", "किस दफ़्तर", "किस कार्यालय", "मुझे कहाँ जाना है",
+    "ਮੈਂ ਕਿੱਥੇ ਜਾਵਾਂ", "ਕਿੱਥੇ ਜਾਣਾ", "ਕਿਹੜੇ ਦਫ਼ਤਰ", "ਮੈਨੂੰ ਕਿੱਥੇ ਜਾਣਾ ਚਾਹੀਦਾ ਹੈ",
   ],
   documents: [
     "what documents", "which documents", "what papers", "which papers",

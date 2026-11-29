@@ -3,7 +3,12 @@ import { readFile } from "node:fs/promises";
 import test from "node:test";
 import { strings } from "../i18n/strings.js";
 import { answerFollowUp } from "./answers.js";
-import { createIcsContent, getReminderTriggerAt, parseReminderLeadDays } from "./reminders.js";
+import {
+  createIcsContent,
+  getReminderTriggerAt,
+  parseReminderLeadDays,
+  scheduleReminder,
+} from "./reminders.js";
 import { createReplyFormPdf } from "./replyFormPdf.js";
 import { summarize } from "./summarize.js";
 
@@ -17,6 +22,17 @@ test("follow-up answers use recognized letter facts and official-help fallbacks"
   assert.match(answerFollowUp("What documents do I need?", { summary }, t), /CSC/u);
   assert.doesNotMatch(answerFollowUp("What documents do I need?", { summary }, t), /Aadhaar/u);
   assert.equal(answerFollowUp("What?", { summary }, t), t("answerUnknown"));
+});
+
+test("translated quick questions resolve to grounded answers in Hindi and Punjabi", () => {
+  const summary = summarize("Bank notice: pay Rs 2,500 by 05/12/2026.");
+  for (const locale of ["hi", "pa"]) {
+    const t = (key) => strings[locale][key];
+    assert.match(answerFollowUp(strings[locale].followUpQuestions[0], { summary }, t), /2,500/u);
+    assert.match(answerFollowUp(strings[locale].followUpQuestions[1], { summary }, t), /CSC/u);
+    assert.match(answerFollowUp(strings[locale].followUpQuestions[2], { summary }, t), /CSC/u);
+    assert.match(answerFollowUp(strings[locale].followUpQuestions[3], { summary }, t), /05\/12\/2026/u);
+  }
 });
 
 test("a date without a deadline cue is not presented as a last date", () => {
@@ -47,6 +63,16 @@ test("reminder date and ICS event use the selected lead time and escape text", (
   assert.match(content, /SUMMARY:Task reminder: Pay\\, bank\\; letter/u);
   assert.match(content, /DESCRIPTION:Pay\\, bank\\; letter due 2026-04-10\\, in 3 days/u);
   assert.match(content, /\r\nEND:VCALENDAR\r\n$/u);
+});
+
+test("in-memory reminders fire once when already due", () => {
+  let remindersFired = 0;
+  scheduleReminder({
+    task: "Submit the letter",
+    triggerAt: new Date(Date.now() - 1000),
+    onDue: () => { remindersFired += 1; },
+  });
+  assert.equal(remindersFired, 1);
 });
 
 test("reply PDF embeds all three bundled Unicode fonts", async () => {

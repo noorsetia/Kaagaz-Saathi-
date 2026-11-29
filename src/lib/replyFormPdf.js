@@ -22,7 +22,7 @@ export async function loadReplyFormFonts(baseUrl = import.meta.env.BASE_URL) {
   return Object.fromEntries(entries);
 }
 
-function fontForText(text, language) {
+function fontForRun(text, language) {
   if (/[\u0900-\u097f]/u.test(text)) return "NotoSansDevanagari";
   if (/[\u0a00-\u0a7f]/u.test(text)) return "NotoSansGurmukhi";
   return language === "hi"
@@ -33,12 +33,49 @@ function fontForText(text, language) {
 }
 
 function addParagraph(doc, text, x, y, maxWidth, language, fontSize = 12) {
-  const font = fontForText(text, language);
-  doc.setFont(font, "normal");
-  doc.setFontSize(fontSize);
-  const lines = doc.splitTextToSize(String(text || "—"), maxWidth);
-  doc.text(lines, x, y);
-  return y + lines.length * (fontSize * 0.55 + 2);
+  const content = String(text || "—");
+  const lineHeight = fontSize * 0.55 + 2;
+  const runs = content.match(/[\u0900-\u097f]+|[\u0a00-\u0a7f]+|[^\u0900-\u097f\u0a00-\u0a7f]+/gu) ?? [];
+  let cursorX = x;
+  let cursorY = y;
+
+  for (const run of runs) {
+    const font = fontForRun(run, language);
+    for (const part of run.split(/(\s+)/u).filter(Boolean)) {
+      doc.setFont(font, "normal");
+      doc.setFontSize(fontSize);
+      const width = doc.getTextWidth(part);
+      if (/^\s+$/u.test(part)) {
+        if (cursorX + width <= x + maxWidth) {
+          doc.text(part, cursorX, cursorY);
+          cursorX += width;
+        } else {
+          cursorX = x;
+          cursorY += lineHeight;
+        }
+        continue;
+      }
+
+      if (cursorX > x && cursorX + width > x + maxWidth) {
+        cursorX = x;
+        cursorY += lineHeight;
+      }
+      if (width > maxWidth) {
+        const lines = doc.splitTextToSize(part, maxWidth);
+        for (const [index, line] of lines.entries()) {
+          if (index > 0) cursorY += lineHeight;
+          doc.text(line, x, cursorY);
+        }
+        cursorY += lineHeight;
+        cursorX = x;
+      } else {
+        doc.text(part, cursorX, cursorY);
+        cursorX += width;
+      }
+    }
+  }
+
+  return cursorY + lineHeight;
 }
 
 export async function createReplyFormPdf({ values, language, labels, fonts }) {
