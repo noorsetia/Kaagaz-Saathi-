@@ -574,6 +574,71 @@ button:focus-visible, input:focus-visible, select:focus-visible, a:focus-visible
 .reply-values dd { margin: 3px 0 0; color: #173f2f; font-size: 18px; font-weight: 700; overflow-wrap: anywhere; }
 .reply-export-actions { width: 100%; display: grid; gap: 9px; }
 .reply-export-actions .button { display: inline-flex; align-items: center; justify-content: center; text-align: center; text-decoration: none; }
+.save-case-button { width: 100%; margin: 12px 0; }
+.panchayat-cases-section { display: grid; gap: 12px; margin: 18px 0 24px; }
+.panchayat-cases-section .section-heading { align-items: center; }
+.panchayat-cases-section .section-heading h2 { margin: 2px 0 0; color: #1c4936; font-size: 18px; }
+.panchayat-case-list { display: grid; gap: 12px; }
+.panchayat-case-card {
+  display: grid;
+  gap: 11px;
+  padding: 15px;
+  border: 1px solid #d5ded5;
+  border-radius: 12px;
+  background: #fffefa;
+}
+.case-card-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+.case-card-heading .eyebrow { margin: 0 0 3px; color: #526258; font-size: 10px; font-weight: 700; }
+.case-card-heading h3 { margin: 0; color: #1c4936; font-size: 17px; line-height: 1.4; }
+.case-status-badge {
+  min-width: 82px;
+  min-height: 44px;
+  padding: 9px 11px;
+  display: inline-grid;
+  place-items: center;
+  border: 2px solid;
+  border-radius: 10px;
+  font-size: 14px;
+  font-weight: 800;
+  text-align: center;
+}
+.case-status-pending { border-color: #9a6300; background: #fff1d2; color: #5f3900; }
+.case-status-done { border-color: #397343; background: #e5f1e5; color: #174723; }
+.case-summary-line, .case-deadline-line { margin: 0; color: #344b3b; font-size: 13px; line-height: 1.7; overflow-wrap: anywhere; }
+.case-deadline-line strong { color: #1c4936; }
+.case-procedure-details { padding-top: 9px; border-top: 1px solid #e5e8df; }
+.case-procedure-details > summary { min-height: 42px; display: flex; align-items: center; color: #184536; font-size: 14px; font-weight: 700; cursor: pointer; }
+.case-procedure-details ol { display: grid; gap: 12px; padding-left: 23px; }
+.case-procedure-details li { padding-left: 3px; color: #3f5045; font-size: 13px; line-height: 1.65; }
+.case-procedure-details li p { margin: 5px 0; }
+.procedure-guidance-note { margin: 10px 0 0; padding: 10px; border-radius: 8px; background: #f5f0e2; color: #57492c; font-size: 12px; line-height: 1.65; }
+.case-status-action { min-height: 48px; }
+.empty-cases-note { margin: 0; padding: 14px; border: 1px dashed #b9c8b9; border-radius: 10px; background: #f7f8f2; color: #3f5045; font-size: 14px; line-height: 1.7; }
+.application-draft-card {
+  display: grid;
+  gap: 12px;
+  margin: 18px 0;
+  padding: 17px;
+  border: 1px solid #dfe4dc;
+  border-radius: 12px;
+  background: #fffefa;
+}
+.application-draft-card h2 { margin: 0; color: #1c4936; font-size: 18px; line-height: 1.4; }
+.application-draft-card > p { margin: 0; color: #3f5045; font-size: 13px; line-height: 1.7; }
+.application-draft-card label { color: #263b30; font-size: 14px; line-height: 1.6; font-weight: 700; }
+.application-field-row { display: grid; gap: 8px; }
+.application-field-row input, .application-field-row textarea {
+  width: 100%;
+  min-height: 48px;
+  padding: 10px 11px;
+  border: 1px solid #d8dfd7;
+  border-radius: 8px;
+  background: #fff;
+  color: #263b30;
+  font: inherit;
+}
+.application-field-row textarea { min-height: 108px; resize: vertical; line-height: 1.6; }
+.glossary-explanation { padding: 10px; border-radius: 8px; background: #f5f0e2; color: #57492c !important; }
 .form-error { margin: 0; color: #8a261b; font-size: 13px; line-height: 1.5; }
 .success-card { display: grid; justify-items: start; gap: 10px; }
 .success-card > span { font-size: 29px; }

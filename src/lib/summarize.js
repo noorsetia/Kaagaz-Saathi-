@@ -9,8 +9,10 @@ const monthNames = [
 const monthPattern = monthNames.join("|");
 
 const letterTypes = [
+  { type: "mgnrega", pattern: /\b(?:mgnrega|nrega|mahatma gandhi national rural employment guarantee|job card payment)\b|मनरेगा|नरेगा|ਮਨਰੇਗਾ|ਨਰੇਗਾ/iu },
+  { type: "certificate", pattern: /\b(?:birth certificate|income certificate|residence certificate|caste certificate|certificate notice)\b|जन्म प्रमाणपत्र|आय प्रमाणपत्र|निवास प्रमाणपत्र|जाति प्रमाणपत्र|ਜਨਮ ਸਰਟੀਫਿਕੇਟ|ਆਮਦਨ ਸਰਟੀਫਿਕੇਟ|ਰਿਹਾਇਸ਼ ਸਰਟੀਫਿਕੇਟ|ਜਾਤੀ ਸਰਟੀਫਿਕੇਟ/iu },
   { type: "court", pattern: /\b(?:court|summons|hearing|legal notice)\b|अदालत|न्यायालय|अदालती|ਅਦਾਲਤ|ਕਚਹਿਰੀ/iu },
-  { type: "land", pattern: /\b(?:land record|registry|property record|mortgage)\b|खसरा|खतौनी|भूमि अभिलेख|जमीन का रिकॉर्ड|ਜ਼ਮੀਨੀ ਰਿਕਾਰਡ|ਜਮਾਬੰਦੀ|ਰਜਿਸਟਰੀ/iu },
+  { type: "land", pattern: /\b(?:land record|registry|property record|mortgage|jamabandi|girdawari|khasra)\b|खसरा|खतौनी|जमाबंदी|गिरदावरी|भूमि अभिलेख|जमीन का रिकॉर्ड|ਜ਼ਮੀਨੀ ਰਿਕਾਰਡ|ਜਮਾਬੰਦੀ|ਗਿਰਦਾਵਰੀ|ਖਸਰਾ|ਰਜਿਸਟਰੀ/iu },
   { type: "electricity", pattern: /\b(?:electricity|electric bill|power bill|electricity board)\b|बिजली|विद्युत|ਬਿਜਲੀ|ਬਿਜਲੀ ਬੋਰਡ/iu },
   { type: "insurance", pattern: /\b(?:insurance|policy|premium|claim)\b|बीमा|पॉलिसी|प्रीमियम|ਦਾਅਵਾ|ਬੀਮਾ|ਪਾਲਿਸੀ/iu },
   { type: "scheme", pattern: /\b(?:scheme notice|government scheme|scheme|benefit notice)\b|योजना|सरकारी योजना|लाभार्थी|ਸਕੀਮ|ਯੋਜਨਾ|ਲਾਭਪਾਤਰੀ/iu },
@@ -19,6 +21,8 @@ const letterTypes = [
 
 const actions = {
   bank: "actionBank",
+  mgnrega: "actionMgnrega",
+  certificate: "actionCertificate",
   electricity: "actionElectricity",
   insurance: "actionInsurance",
   land: "actionLand",

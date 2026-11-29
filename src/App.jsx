@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import Brand from "./components/Brand.jsx";
+import { PanchayatCasesProvider } from "./contexts/PanchayatCasesContext.jsx";
 import LanguageSelector from "./i18n/LanguageSelector.jsx";
 import { useLanguage } from "./i18n/LanguageContext.jsx";
 import { speechLocales } from "./i18n/strings.js";
@@ -18,6 +19,7 @@ function AppContent() {
   const [screen, setScreen] = useState("Welcome");
   const [selectedDocumentId, setSelectedDocumentId] = useState(null);
   const [documentAnalysis, setDocumentAnalysis] = useState(null);
+  const [panchayatAction, setPanchayatAction] = useState(null);
   const [voiceUnavailable, setVoiceUnavailable] = useState(false);
   const { language, t } = useLanguage();
 
@@ -28,7 +30,15 @@ function AppContent() {
 
   function go(nextScreen, nextDocument = null) {
     setScreen(nextScreen);
-    if (nextDocument?.kind === "analysis") {
+    setPanchayatAction(
+      nextScreen === "PanchayatMode" && nextDocument?.action === "pendingWork"
+        ? "pendingWork"
+        : null,
+    );
+    if (nextScreen === "PanchayatMode") {
+      setDocumentAnalysis(null);
+      setSelectedDocumentId(null);
+    } else if (nextDocument?.kind === "analysis") {
       setDocumentAnalysis(nextDocument);
       setSelectedDocumentId(null);
     } else if (nextDocument) {
@@ -122,6 +132,7 @@ function AppContent() {
             showVoiceUnavailable={showVoiceUnavailable}
             document={selectedDocumentId}
             analysis={documentAnalysis}
+            panchayatAction={panchayatAction}
           />
           {voiceUnavailable && <p className="speech-feedback" role="status">{t("voiceUnavailable")}</p>}
           <footer className="page-footer">
@@ -147,5 +158,9 @@ function AppContent() {
 }
 
 export default function App() {
-  return <AppContent />;
+  return (
+    <PanchayatCasesProvider>
+      <AppContent />
+    </PanchayatCasesProvider>
+  );
 }

@@ -155,7 +155,7 @@ export default function VoiceWelcome({ go, speak, showVoiceUnavailable }) {
 
     if (intent === "villager" || intent === "letter") go("Capture");
     if (intent === "sarpanch") go("PanchayatMode");
-    if (intent === "pendingWork") go("Reminder");
+    if (intent === "pendingWork") go("PanchayatMode", { action: "pendingWork" });
   }
 
   function declineIntent(locale) {

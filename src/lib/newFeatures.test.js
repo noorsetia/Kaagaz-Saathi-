@@ -3,13 +3,17 @@ import { readFile } from "node:fs/promises";
 import test from "node:test";
 import { strings } from "../i18n/strings.js";
 import { answerFollowUp } from "./answers.js";
+import { deadlineSortValue, sortCasesByDeadline } from "./cases.js";
+import { explainOfficialTerms } from "./glossary.js";
+import { matchIntent } from "./intent.js";
 import {
   createIcsContent,
   getReminderTriggerAt,
   parseReminderLeadDays,
   scheduleReminder,
 } from "./reminders.js";
-import { createReplyFormPdf } from "./replyFormPdf.js";
+import { createApplicationPdf, createReplyFormPdf } from "./replyFormPdf.js";
+import { getProcedure, getProcedureStepsForAllLanguages } from "./procedures.js";
 import { summarize } from "./summarize.js";
 
 test("follow-up answers use recognized letter facts and official-help fallbacks", () => {
@@ -37,6 +41,47 @@ test("translated quick questions resolve to grounded answers in Hindi and Punjab
 
 test("a date without a deadline cue is not presented as a last date", () => {
   assert.equal(summarize("Bank statement date 05/12/2026").deadline, null);
+});
+
+test("Panchayat procedures include localized, numbered office/document/timing steps", () => {
+  for (const type of ["land", "mgnrega", "scheme", "certificate", "bank"]) {
+    const stepsByLanguage = getProcedureStepsForAllLanguages(type);
+    for (const language of ["hi", "pa", "en"]) {
+      const { steps, note } = getProcedure(type, language);
+      assert.equal(steps.length, 3, `${type}/${language}`);
+      assert.ok(steps.every((step) => step.office && step.documents && step.timeline));
+      assert.ok(note.length > 10);
+      assert.deepEqual(steps, stepsByLanguage[language]);
+    }
+  }
+});
+
+test("glossary adds a localized plain-language explanation after official terms", () => {
+  assert.match(explainOfficialTerms("Jamabandi, khasra, girdawari, kist", "en"), /Jamabandi \(a record of land rights and ownership\)/u);
+  assert.match(explainOfficialTerms("जमाबंदी और खसरा", "hi"), /जमाबंदी \(ज़मीन के हक़ और मालिकाना जानकारी का रिकॉर्ड\)/u);
+  assert.match(explainOfficialTerms("ਜਮਾਬੰਦੀ ਅਤੇ ਖਸਰਾ", "pa"), /ਜਮਾਬੰਦੀ \(ਜ਼ਮੀਨ ਦੇ ਹੱਕਾਂ ਅਤੇ ਮਾਲਕੀ ਦਾ ਰਿਕਾਰਡ\)/u);
+});
+
+test("cases sort recognized deadlines before undated cases", () => {
+  assert.ok(deadlineSortValue("०५/१२/२०२६") < deadlineSortValue("10/12/2026"));
+  const sorted = sortCasesByDeadline([
+    { title: "Later", deadline: "10/12/2026" },
+    { title: "No date", deadline: null },
+    { title: "Sooner", deadline: "०५/१२/२०२६" },
+  ]);
+  assert.deepEqual(sorted.map(({ title }) => title), ["Sooner", "Later", "No date"]);
+});
+
+test("document summaries recognize Panchayat procedure categories", () => {
+  assert.equal(summarize("MGNREGA job card payment is pending").letterType, "mgnrega");
+  assert.equal(summarize("Jamabandi khasra record").letterType, "land");
+  assert.equal(summarize("Income certificate notice").letterType, "certificate");
+});
+
+test("the spoken pending-work intent is recognized", () => {
+  assert.equal(matchIntent("my pending work").intent, "pendingWork");
+  assert.equal(matchIntent("मेरे अधूरे काम").intent, "pendingWork");
+  assert.equal(matchIntent("ਮੇਰੇ ਬਾਕੀ ਕੰਮ").intent, "pendingWork");
 });
 
 test("reminder lead times accept localized digits and spoken options", () => {
@@ -101,4 +146,17 @@ test("reply PDF embeds all three bundled Unicode fonts", async () => {
   const output = Buffer.from(pdf.output("arraybuffer"));
   assert.equal(output.subarray(0, 5).toString("ascii"), "%PDF-");
   assert.ok(output.length > 10_000);
+
+  const application = await createApplicationPdf({
+    values: { villagerName: "रीना ਸਿੰਘ", issue: "Jamabandi update" },
+    language: "en",
+    labels: {
+      title: "Application draft",
+      name: "Villager name",
+      issue: "Issue",
+      reviewNote: "Confirm with the local office before submitting.",
+    },
+    fonts,
+  });
+  assert.equal(Buffer.from(application.output("arraybuffer")).subarray(0, 5).toString("ascii"), "%PDF-");
 });

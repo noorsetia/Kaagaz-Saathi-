@@ -31,6 +31,12 @@ The optional AI explainer is not configured by default. When `VITE_AI_API_KEY` i
 
 The welcome screen links to document capture, an explanation, a form helper, reminders, and Panchayat mode. The screens are client-side, and no document is uploaded.
 
+## Panchayat mode
+
+Leaders can save an analyzed document as a case, review its deadline and general procedure steps, and mark it pending or done. Cases stay in React memory only and are cleared when the app is closed or refreshed. The “read pending work” action can speak case titles and deadlines when browser speech is available.
+
+Panchayat mode also creates a draft application PDF for a villager. Review the draft and confirm requirements with the local office before submitting it. Procedure steps and timelines are general guidance, not guarantees; confirm them with the relevant local office.
+
 ## Reply forms and reminders
 
 The reply form collects a name, village, and amount in page memory only. It can create a locally downloaded PDF with embedded Noto Sans fonts or open a WhatsApp share link when you choose those actions. The Noto fonts and their SIL Open Font License notices are bundled in `public/fonts/`.

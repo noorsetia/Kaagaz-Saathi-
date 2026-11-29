@@ -1,0 +1,41 @@
+import { createContext, useCallback, useContext, useMemo, useState } from "react";
+
+const PanchayatCasesContext = createContext(null);
+
+export function PanchayatCasesProvider({ children }) {
+  const [cases, setCases] = useState([]);
+
+  const addCase = useCallback((caseDetails) => {
+    const newCase = {
+      ...caseDetails,
+      id: `${Date.now()}-${Math.random().toString(36).slice(2)}`,
+      status: "pending",
+    };
+    setCases((currentCases) => [...currentCases, newCase]);
+    return newCase;
+  }, []);
+
+  const setCaseStatus = useCallback((caseId, status) => {
+    if (status !== "pending" && status !== "done") {
+      throw new Error(`Unsupported case status: ${status}`);
+    }
+    setCases((currentCases) => currentCases.map((currentCase) =>
+      currentCase.id === caseId ? { ...currentCase, status } : currentCase,
+    ));
+  }, []);
+
+  const value = useMemo(() => ({ cases, addCase, setCaseStatus }), [cases, addCase, setCaseStatus]);
+  return (
+    <PanchayatCasesContext.Provider value={value}>
+      {children}
+    </PanchayatCasesContext.Provider>
+  );
+}
+
+export function usePanchayatCases() {
+  const context = useContext(PanchayatCasesContext);
+  if (!context) {
+    throw new Error("usePanchayatCases must be used inside PanchayatCasesProvider");
+  }
+  return context;
+}

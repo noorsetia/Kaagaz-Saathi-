@@ -35,9 +35,20 @@ function fontForRun(text, language) {
 function addParagraph(doc, text, x, y, maxWidth, language, fontSize = 12) {
   const content = String(text || "—");
   const lineHeight = fontSize * 0.55 + 2;
+  const topMargin = 20;
+  const bottomMargin = doc.internal.pageSize.getHeight() - topMargin;
   const runs = content.match(/[\u0900-\u097f]+|[\u0a00-\u0a7f]+|[^\u0900-\u097f\u0a00-\u0a7f]+/gu) ?? [];
   let cursorX = x;
   let cursorY = y;
+
+  function nextLine() {
+    cursorX = x;
+    cursorY += lineHeight;
+    if (cursorY > bottomMargin) {
+      doc.addPage();
+      cursorY = topMargin;
+    }
+  }
 
   for (const run of runs) {
     const font = fontForRun(run, language);
@@ -50,24 +61,21 @@ function addParagraph(doc, text, x, y, maxWidth, language, fontSize = 12) {
           doc.text(part, cursorX, cursorY);
           cursorX += width;
         } else {
-          cursorX = x;
-          cursorY += lineHeight;
+          nextLine();
         }
         continue;
       }
 
       if (cursorX > x && cursorX + width > x + maxWidth) {
-        cursorX = x;
-        cursorY += lineHeight;
+        nextLine();
       }
       if (width > maxWidth) {
         const lines = doc.splitTextToSize(part, maxWidth);
         for (const [index, line] of lines.entries()) {
-          if (index > 0) cursorY += lineHeight;
+          if (index > 0) nextLine();
           doc.text(line, x, cursorY);
         }
-        cursorY += lineHeight;
-        cursorX = x;
+        nextLine();
       } else {
         doc.text(part, cursorX, cursorY);
         cursorX += width;
@@ -78,14 +86,18 @@ function addParagraph(doc, text, x, y, maxWidth, language, fontSize = 12) {
   return cursorY + lineHeight;
 }
 
-export async function createReplyFormPdf({ values, language, labels, fonts }) {
+async function createPdfWithFonts(fonts) {
   const { jsPDF } = await import("jspdf");
   const pdf = new jsPDF({ unit: "mm", format: "a4" });
   for (const [family, file] of Object.entries(fontFiles)) {
     pdf.addFileToVFS(file, fonts[family]);
     pdf.addFont(file, family, "normal");
   }
+  return pdf;
+}
 
+export async function createReplyFormPdf({ values, language, labels, fonts }) {
+  const pdf = await createPdfWithFonts(fonts);
   const margin = 20;
   const width = pdf.internal.pageSize.getWidth() - margin * 2;
   pdf.setTextColor(24, 69, 54);
@@ -106,5 +118,23 @@ export async function createReplyFormPdf({ values, language, labels, fonts }) {
   pdf.setFontSize(10);
   pdf.setTextColor(76, 91, 80);
   addParagraph(pdf, labels.reviewNote, margin, y + 5, width, language, 10);
+  return pdf;
+}
+
+export async function createApplicationPdf({ values, language, labels, fonts }) {
+  const pdf = await createPdfWithFonts(fonts);
+  const margin = 20;
+  const width = pdf.internal.pageSize.getWidth() - margin * 2;
+  pdf.setTextColor(24, 69, 54);
+  let y = 28;
+  y = addParagraph(pdf, labels.title, margin, y, width, language, 19);
+  y += 7;
+  y = addParagraph(pdf, labels.name, margin, y, width, language, 12);
+  y = addParagraph(pdf, values.villagerName, margin, y, width, language, 15);
+  y += 5;
+  y = addParagraph(pdf, labels.issue, margin, y, width, language, 12);
+  y = addParagraph(pdf, values.issue, margin, y, width, language, 13);
+  pdf.setTextColor(76, 91, 80);
+  addParagraph(pdf, labels.reviewNote, margin, y + 6, width, language, 10);
   return pdf;
 }
