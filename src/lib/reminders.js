@@ -5,20 +5,22 @@ export const reminderLeadOptions = [1, 3, 7];
 
 export function parseReminderLeadDays(text) {
   const normalized = text.normalize("NFC").toLocaleLowerCase().trim();
-  const numberMatch = normalized.match(/[0-9०-९੦-੯]+/u);
+  const numberMatch = normalized.match(/[0-9०-९੦-੯০-৯૦-૯௦-௯]+/u);
   if (numberMatch) {
-    const digits = numberMatch[0].replace(/[०-९੦-੯]/gu, (digit) => {
+    const digits = numberMatch[0].replace(/[०-९੦-੯০-৯૦-૯௦-௯]/gu, (digit) => {
       const codePoint = digit.codePointAt(0);
-      return String(codePoint >= 0x0a66 ? codePoint - 0x0a66 : codePoint - 0x0966);
+      const starts = [0x0966, 0x0a66, 0x09e6, 0x0ae6, 0x0be6];
+      const start = starts.find((candidate) => codePoint >= candidate && codePoint <= candidate + 9);
+      return start === undefined ? digit : String(codePoint - start);
     });
     const days = Number(digits);
     return reminderLeadOptions.includes(days) ? days : null;
   }
 
   const numberWords = new Map([
-    ["one", 1], ["एक", 1], ["ਇੱਕ", 1],
-    ["three", 3], ["तीन", 3], ["ਤਿੰਨ", 3],
-    ["seven", 7], ["सात", 7], ["ਸੱਤ", 7],
+    ["one", 1], ["एक", 1], ["ਇੱਕ", 1], ["એક", 1], ["এক", 1], ["ஒன்று", 1],
+    ["three", 3], ["तीन", 3], ["ਤਿੰਨ", 3], ["ત્રણ", 3], ["তিন", 3], ["மூன்று", 3],
+    ["seven", 7], ["सात", 7], ["ਸੱਤ", 7], ["સાત", 7], ["সাত", 7], ["ஏழு", 7],
   ]);
   for (const [word, days] of numberWords) {
     if (normalized.includes(word)) return days;

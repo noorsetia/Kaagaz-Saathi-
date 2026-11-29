@@ -2,6 +2,10 @@ const commonGuidanceNote = {
   hi: "ये सामान्य जानकारी है। नियम और समय जगह के अनुसार बदल सकते हैं; स्थानीय कार्यालय से पुष्टि करें।",
   pa: "ਇਹ ਆਮ ਜਾਣਕਾਰੀ ਹੈ। ਨਿਯਮ ਅਤੇ ਸਮਾਂ ਥਾਂ ਅਨੁਸਾਰ ਬਦਲ ਸਕਦੇ ਹਨ; ਸਥਾਨਕ ਦਫ਼ਤਰ ਤੋਂ ਪੁਸ਼ਟੀ ਕਰੋ।",
   en: "These are general steps. Rules and timing vary by location; confirm with your local office.",
+  mr: "ही सामान्य माहिती आहे. स्थानिक कार्यालयात नियम आणि वेळेची खात्री करा.",
+  gu: "આ સામાન્ય માહિતી છે. સ્થાનિક કચેરીમાં નિયમો અને સમયની ખાતરી કરો.",
+  bn: "এটি সাধারণ তথ্য। স্থানীয় অফিসে নিয়ম ও সময় যাচাই করুন।",
+  ta: "இது பொதுவான வழிகாட்டுதல். உள்ளூர் அலுவலகத்தில் விதிகளையும் காலத்தையும் உறுதி செய்யவும்.",
 };
 
 const procedures = {
@@ -94,15 +98,18 @@ const procedures = {
 
 export function getProcedure(documentType, language) {
   const type = procedures[documentType] ? documentType : null;
+  const procedureLanguage = type && procedures[type][language]
+    ? language
+    : language === "en" ? "en" : "hi";
   return {
     documentType: type,
-    steps: type ? procedures[type][language] : [],
-    note: commonGuidanceNote[language],
+    steps: type ? procedures[type][procedureLanguage] : [],
+    note: commonGuidanceNote[language] ?? commonGuidanceNote.hi,
   };
 }
 
 export function getProcedureStepsForAllLanguages(documentType) {
-  return Object.fromEntries(["hi", "pa", "en"].map((language) => [
+  return Object.fromEntries(["hi", "pa", "en", "mr", "gu", "bn", "ta"].map((language) => [
     language,
     getProcedure(documentType, language).steps,
   ]));

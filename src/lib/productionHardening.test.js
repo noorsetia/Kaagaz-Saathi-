@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { strings } from "../i18n/strings.js";
+import { speechLocales, strings } from "../i18n/strings.js";
 import { fraudCheck } from "./fraudCheck.js";
 import { detectLanguage } from "./detectLanguage.js";
-import { formatAmount, formatDate } from "./formatValues.js";
+import { formatAmount, formatDate, getDaysUntilDate } from "./formatValues.js";
 import { matchIntent } from "./intent.js";
 import { getProcedure, getProcedureStepsForAllLanguages } from "./procedures.js";
 import { summarize } from "./summarize.js";
@@ -36,9 +36,47 @@ describe("detectLanguage", () => {
   it.each([
     ["नमस्ते, please help", "hi"],
     ["ਸਤ ਸ੍ਰੀ ਅਕਾਲ, please help", "pa"],
+    ["नमस्कार, कृपया मदत करा", "hi"],
+    ["ગુજરાતીમાં મદદ કરો", "gu"],
+    ["বাংলায় সাহায্য করুন", "bn"],
+    ["தமிழில் உதவி செய்யுங்கள்", "ta"],
     ["Please help me understand this notice", "en"],
   ])("detects the script in %s", (text, expected) => {
     expect(detectLanguage(text)).toBe(expected);
+  });
+
+  it("uses Hindi as the default for shared Devanagari and provides all speech locales", () => {
+    expect(detectLanguage("मराठीमध्ये मदत करा")).toBe("hi");
+    expect(speechLocales).toMatchObject({
+      mr: "mr-IN",
+      gu: "gu-IN",
+      bn: "bn-IN",
+      ta: "ta-IN",
+    });
+  });
+
+  it("provides complete UI key sets for each added language", () => {
+    const expectedKeys = Object.keys(strings.en).sort();
+    const scripts = {
+      mr: /[\u0900-\u097f]/u,
+      gu: /[\u0a80-\u0aff]/u,
+      bn: /[\u0980-\u09ff]/u,
+      ta: /[\u0b80-\u0bff]/u,
+    };
+    for (const language of ["mr", "gu", "bn", "ta"]) {
+      expect(Object.keys(strings[language]).sort()).toEqual(expectedKeys);
+      expect(strings[language].monthNames).toHaveLength(12);
+      expect(strings[language].documents).toHaveLength(3);
+      for (const key of ["welcomeQuestion", "actionReplyForm", "offlineBanner", "caseDueSoon"]) {
+        expect(strings[language][key]).toMatch(scripts[language]);
+      }
+
+      for (const [key, value] of Object.entries(strings[language])) {
+        const copy = typeof value === "string" ? value : JSON.stringify(value);
+        expect(copy.replace(/\.ics\b/gu, "").replace(/\{[^}]*\}/gu, ""))
+          .not.toMatch(/[A-Za-z]/u, `${language}.${key}`);
+      }
+    }
   });
 });
 
@@ -61,6 +99,16 @@ describe("localized extracted values", () => {
     expect(formatDate("5 December 2026", "pa", strings.pa.monthNames)).toBe("5 ਦਸੰਬਰ 2026");
     expect(formatDate("\u096b \u0926\u093f\u0938\u0902\u092c\u0930 \u0968\u0966\u0968\u096c", "pa", strings.pa.monthNames)).toBe("\u0a6b \u0a26\u0a38\u0a70\u0a2c\u0a30 \u0a68\u0a66\u0a68\u0a6c");
     expect(formatDate("\u0a6b \u0a26\u0a38\u0a70\u0a2c\u0a30 \u0a68\u0a66\u0a68\u0a6c", "hi", strings.hi.monthNames)).toBe("\u096b \u0926\u093f\u0938\u0902\u092c\u0930 \u0968\u0966\u0968\u096c");
+  });
+
+  it.each([
+    ["05/12/2026", 6],
+    ["५ दिसंबर २०२६", 6],
+    ["੫ ਦਸੰਬਰ ੨੦੨੬", 6],
+    ["November 30, 2026", 1],
+    ["not a date", null],
+  ])("calculates a localized deadline countdown for %s", (date, expectedDays) => {
+    expect(getDaysUntilDate(date, new Date("2026-11-29T12:00:00Z"))).toBe(expectedDays);
   });
 });
 

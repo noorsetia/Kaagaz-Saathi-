@@ -10,6 +10,7 @@ export function PanchayatCasesProvider({ children }) {
       ...caseDetails,
       id: `${Date.now()}-${Math.random().toString(36).slice(2)}`,
       status: "pending",
+      completedProcedureSteps: [],
     };
     setCases((currentCases) => [...currentCases, newCase]);
     return newCase;
@@ -24,7 +25,21 @@ export function PanchayatCasesProvider({ children }) {
     ));
   }, []);
 
-  const value = useMemo(() => ({ cases, addCase, setCaseStatus }), [cases, addCase, setCaseStatus]);
+  const setProcedureStep = useCallback((caseId, stepIndex, completed) => {
+    setCases((currentCases) => currentCases.map((currentCase) => {
+      if (currentCase.id !== caseId) return currentCase;
+      const currentSteps = currentCase.completedProcedureSteps ?? [];
+      const nextSteps = completed
+        ? [...new Set([...currentSteps, stepIndex])]
+        : currentSteps.filter((index) => index !== stepIndex);
+      return { ...currentCase, completedProcedureSteps: nextSteps };
+    }));
+  }, []);
+
+  const value = useMemo(
+    () => ({ cases, addCase, setCaseStatus, setProcedureStep }),
+    [cases, addCase, setCaseStatus, setProcedureStep],
+  );
   return (
     <PanchayatCasesContext.Provider value={value}>
       {children}

@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import Skeleton from "./ui/Skeleton.jsx";
 
 const sampleLetters = [
   { file: "bank-letter.txt", label: "sampleBankLetter" },
@@ -11,6 +12,7 @@ export default function DocumentCapture({
   progress,
   onCapture,
   onSelectSample,
+  demoMode = false,
   t,
 }) {
   const videoRef = useRef(null);
@@ -19,6 +21,12 @@ export default function DocumentCapture({
   const [cameraError, setCameraError] = useState(null);
 
   useEffect(() => {
+    if (demoMode) {
+      setCameraReady(false);
+      setCameraError("cameraUnavailable");
+      return undefined;
+    }
+
     let active = true;
 
     if (!navigator.mediaDevices?.getUserMedia) {
@@ -56,7 +64,7 @@ export default function DocumentCapture({
       streamRef.current?.getTracks().forEach((track) => track.stop());
       streamRef.current = null;
     };
-  }, []);
+  }, [demoMode]);
 
   function captureFrame() {
     const video = videoRef.current;
@@ -100,7 +108,7 @@ export default function DocumentCapture({
           </div>
         ) : (
           <div className="camera-placeholder" role="status">
-            {cameraError ? t(cameraError) : t("cameraLoading")}
+            {demoMode ? t("demoScanStage") : cameraError ? t(cameraError) : t("cameraLoading")}
           </div>
         )}
       </div>
@@ -128,7 +136,9 @@ export default function DocumentCapture({
         <div className="reading-status" role="status" aria-live="polite">
           <span className="reading-spinner" aria-hidden="true" />
           <span>{t("reading")}</span>
-          <progress max="100" value={Math.round(progress * 100)} />
+          <strong>{t("ocrProgress").replace("{percent}", String(Math.round(progress * 100)))}</strong>
+          <Skeleton height="8px" rounded />
+          <progress max="100" value={Math.round(progress * 100)} aria-label={t("reading")} />
         </div>
       )}
 

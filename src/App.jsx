@@ -1,13 +1,18 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Brand from "./components/Brand.jsx";
 import Button from "./components/ui/Button.jsx";
 import Icon from "./components/ui/Icon.jsx";
 import IconButton from "./components/ui/IconButton.jsx";
+import Stepper from "./components/ui/Stepper.jsx";
+import Toast from "./components/ui/Toast.jsx";
+import SpeakingIndicator from "./components/SpeakingIndicator.jsx";
 import { PanchayatCasesProvider } from "./contexts/PanchayatCasesContext.jsx";
 import LanguageSelector from "./i18n/LanguageSelector.jsx";
 import { useLanguage } from "./i18n/LanguageContext.jsx";
 import { speechLocales } from "./i18n/strings.js";
-import { speak as browserSpeak, speakTwice as browserSpeakTwice } from "./lib/speak.js";
+import { cancelSpeech, speak as browserSpeak, speakTwice as browserSpeakTwice } from "./lib/speak.js";
+import { fraudCheck } from "./lib/fraudCheck.js";
+import { summarize } from "./lib/summarize.js";
 import ScreenContent from "./screens/ScreenContent.jsx";
 
 const navigation = [
@@ -26,7 +31,15 @@ function AppContent() {
   const [documentAnalysis, setDocumentAnalysis] = useState(null);
   const [panchayatAction, setPanchayatAction] = useState(null);
   const [voiceUnavailable, setVoiceUnavailable] = useState(false);
+  const [activeSpeech, setActiveSpeech] = useState(null);
+  const [toast, setToast] = useState(null);
+  const [demoStage, setDemoStage] = useState(null);
+  const [offline, setOffline] = useState(() => !navigator.onLine);
   const { language, t } = useLanguage();
+  const speechIdRef = useRef(0);
+  const demoRunRef = useRef({ active: false, id: 0 });
+  const demoTimerRef = useRef(null);
+  const toastTimerRef = useRef(null);
 
   useEffect(() => {
     window.document.documentElement.lang = language;
@@ -35,7 +48,44 @@ function AppContent() {
     if (description) description.content = t("pageDescription");
   }, [language, t]);
 
-  function go(nextScreen, nextDocument = null) {
+  useEffect(() => {
+    const updateNetworkState = () => setOffline(!navigator.onLine);
+    window.addEventListener("online", updateNetworkState);
+    window.addEventListener("offline", updateNetworkState);
+    return () => {
+      window.removeEventListener("online", updateNetworkState);
+      window.removeEventListener("offline", updateNetworkState);
+    };
+  }, []);
+
+  function showToast(messageKey, kind = "success") {
+    window.clearTimeout(toastTimerRef.current);
+    setToast({ messageKey, kind });
+    toastTimerRef.current = window.setTimeout(() => setToast(null), 3200);
+  }
+
+  function stopSpeaking() {
+    speechIdRef.current += 1;
+    cancelSpeech();
+    setActiveSpeech(null);
+  }
+
+  function cancelDemo() {
+    demoRunRef.current = { active: false, id: demoRunRef.current.id + 1 };
+    window.clearTimeout(demoTimerRef.current);
+    setDemoStage(null);
+    stopSpeaking();
+  }
+
+  function go(nextScreen, nextDocument = null, { keepDemo = false } = {}) {
+    if (demoRunRef.current.active && !keepDemo) cancelDemo();
+    if (
+      documentAnalysis?.imageUrl
+      && documentAnalysis.imageUrl !== nextDocument?.imageUrl
+      && documentAnalysis.imageUrl.startsWith("blob:")
+    ) {
+      URL.revokeObjectURL(documentAnalysis.imageUrl);
+    }
     setScreen(nextScreen);
     setPanchayatAction(
       nextScreen === "PanchayatMode" && nextDocument?.action === "pendingWork"
@@ -68,14 +118,40 @@ function AppContent() {
 
   function speakWith(text, localeKey, options, speakFunction) {
     const selectedLocale = getSpeechLanguage(localeKey);
+    const speechId = ++speechIdRef.current;
+    const isCurrentSpeech = () => speechId === speechIdRef.current;
     const result = speakFunction(text, speechLocales[selectedLocale], {
       ...options,
+      onStart: (event) => {
+        if (isCurrentSpeech()) setActiveSpeech({ text, characterIndex: 0 });
+        options.onStart?.(event);
+      },
+      onBoundary: (event) => {
+        if (isCurrentSpeech()) {
+          setActiveSpeech({ text, characterIndex: Number.isFinite(event.charIndex) ? event.charIndex : 0 });
+        }
+        options.onBoundary?.(event);
+      },
+      onEnd: (event) => {
+        if (isCurrentSpeech()) setActiveSpeech(null);
+        options.onEnd?.(event);
+      },
+      onError: (event) => {
+        if (isCurrentSpeech()) setActiveSpeech(null);
+        options.onError?.(event);
+      },
       onUnavailable: () => {
+        if (isCurrentSpeech()) setActiveSpeech(null);
         showVoiceUnavailable();
         options.onUnavailable?.();
       },
     });
-    if (result.spoken) setVoiceUnavailable(false);
+    if (result.spoken) {
+      setVoiceUnavailable(false);
+      setActiveSpeech({ text, characterIndex: 0 });
+    } else {
+      setActiveSpeech(null);
+    }
     return result;
   }
 
@@ -86,6 +162,81 @@ function AppContent() {
   function speakTwice(text, localeKey = language, options = {}) {
     return speakWith(text, localeKey, options, browserSpeakTwice);
   }
+
+  function startSampleDemo() {
+    cancelDemo();
+    const runId = demoRunRef.current.id + 1;
+    setDemoStage("demoScanStage");
+    go("Capture");
+    demoRunRef.current = { active: true, id: runId };
+    speak(t("demoScanNarration"), language);
+    const samplePromise = fetch(`${import.meta.env.BASE_URL}samples/bank-letter.txt`)
+      .then((response) => {
+        if (!response.ok) throw new Error(`Sample letter request failed: ${response.status}`);
+        return response.text();
+      });
+
+    demoTimerRef.current = window.setTimeout(async () => {
+      try {
+        const text = await samplePromise;
+        if (!demoRunRef.current.active || demoRunRef.current.id !== runId) return;
+        const analysis = {
+          kind: "analysis",
+          id: `demo-${Date.now()}`,
+          text,
+          confidence: 1,
+          fraud: fraudCheck(text),
+          summary: summarize(text),
+        };
+        setDemoStage("demoCheckStage");
+        go("Result", analysis, { keepDemo: true });
+
+        demoTimerRef.current = window.setTimeout(() => {
+          if (!demoRunRef.current.active || demoRunRef.current.id !== runId) return;
+          setDemoStage("demoReplyStage");
+          go("Form", null, { keepDemo: true });
+          speak(t("demoReplyNarration"), language);
+
+          demoTimerRef.current = window.setTimeout(() => {
+            if (!demoRunRef.current.active || demoRunRef.current.id !== runId) return;
+            setDemoStage("demoReminderStage");
+            go("Reminder", null, { keepDemo: true });
+            speak(t("demoReminderNarration"), language);
+
+            demoTimerRef.current = window.setTimeout(() => {
+              if (!demoRunRef.current.active || demoRunRef.current.id !== runId) return;
+              demoRunRef.current.active = false;
+              setDemoStage(null);
+              go("Result", analysis, { keepDemo: true });
+              showToast("demoFinished", "info");
+            }, 6500);
+          }, 7000);
+        }, 9500);
+      } catch (error) {
+        console.error("Sample letter demo failed", error);
+        if (!demoRunRef.current.active || demoRunRef.current.id !== runId) return;
+        demoRunRef.current.active = false;
+        setDemoStage(null);
+        go("Capture", null, { keepDemo: true });
+        showToast("demoError", "error");
+      }
+    }, 3500);
+  }
+
+  useEffect(() => () => {
+    window.clearTimeout(demoTimerRef.current);
+    window.clearTimeout(toastTimerRef.current);
+    if (documentAnalysis?.imageUrl?.startsWith("blob:")) URL.revokeObjectURL(documentAnalysis.imageUrl);
+    cancelSpeech();
+  }, [documentAnalysis]);
+
+  const activeStepByScreen = {
+    Capture: 0,
+    Result: 2,
+    Form: 3,
+    Reminder: 4,
+    PanchayatMode: 3,
+  };
 
   return (
     <div
@@ -164,18 +315,32 @@ function AppContent() {
             <span className="greeting-divider" aria-hidden="true">·</span>
             <span>{t("subtitle")}</span>
           </div>
-          <ScreenContent
-            screen={screen}
-            go={go}
-            t={t}
-            language={language}
-            speak={speak}
-            speakTwice={speakTwice}
-            showVoiceUnavailable={showVoiceUnavailable}
-            document={selectedDocumentId}
-            analysis={documentAnalysis}
-            panchayatAction={panchayatAction}
-          />
+          {offline && <div className="offline-banner" role="status">{t("offlineBanner")}</div>}
+          {screen !== "Welcome" && (
+            <Stepper
+              className="journey-stepper"
+              steps={t("journeySteps")}
+              currentStep={activeStepByScreen[screen] ?? 0}
+              label={t("journeyStepperLabel")}
+            />
+          )}
+          <div className="screen-transition" key={screen}>
+            <ScreenContent
+              screen={screen}
+              go={go}
+              t={t}
+              language={language}
+              speak={speak}
+              speakTwice={speakTwice}
+              showVoiceUnavailable={showVoiceUnavailable}
+              showToast={showToast}
+              onDemo={startSampleDemo}
+              demoStage={demoStage}
+              document={selectedDocumentId}
+              analysis={documentAnalysis}
+              panchayatAction={panchayatAction}
+            />
+          </div>
           {voiceUnavailable && <p className="speech-feedback" role="status">{t("voiceUnavailable")}</p>}
           <footer className="page-footer">
             <Brand compact />
@@ -183,6 +348,22 @@ function AppContent() {
           </footer>
         </main>
       </div>
+      <SpeakingIndicator
+        text={activeSpeech?.text}
+        characterIndex={activeSpeech?.characterIndex}
+        stopLabel={t("stopSpeaking")}
+        speakingLabel={t("speakingNow")}
+        onStop={stopSpeaking}
+      />
+      <Toast
+        message={t(demoStage ?? toast?.messageKey ?? "")}
+        kind={demoStage ? "info" : toast?.kind}
+        closeLabel={t("toastDismiss")}
+        onDismiss={() => {
+          if (demoStage) cancelDemo();
+          setToast(null);
+        }}
+      />
       <nav className="mobile-nav" aria-label={t("mobileNavigationLabel")}>
         {navigation.map((item) => (
           <button

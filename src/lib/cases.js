@@ -5,13 +5,21 @@ const monthNames = [
   "जुलाई", "अगस्त", "सितंबर", "अक्टूबर", "नवंबर", "दिसंबर",
   "ਜਨਵਰੀ", "ਫਰਵਰੀ", "ਮਾਰਚ", "ਅਪ੍ਰੈਲ", "ਮਈ", "ਜੂਨ",
   "ਜੁਲਾਈ", "ਅਗਸਤ", "ਸਤੰਬਰ", "ਅਕਤੂਬਰ", "ਨਵੰਬਰ", "ਦਸੰਬਰ",
+  "জানুয়ারি", "ফেব্রুয়ারি", "মার্চ", "এপ্রিল", "মে", "জুন",
+  "জুলাই", "আগস্ট", "সেপ্টেম্বর", "অক্টোবর", "নভেম্বর", "ডিসেম্বর",
+  "જાન્યુઆરી", "ફેબ્રુઆરી", "માર્ચ", "એપ્રિલ", "મે", "જૂન",
+  "જુલાઈ", "ઑગસ્ટ", "સપ્ટેમ્બર", "ઑક્ટોબર", "નવેમ્બર", "ડિસેમ્બર",
+  "ஜனவரி", "பிப்ரவரி", "மார்ச்", "ஏப்ரல்", "மே", "ஜூன்",
+  "ஜூலை", "ஆகஸ்ட்", "செப்டம்பர்", "அக்டோபர்", "நவம்பர்", "டிசம்பர்",
 ];
-const monthIndex = new Map(monthNames.map((month, index) => [month, index % 12]));
+const monthIndex = new Map(monthNames.map((month, index) => [month.toLocaleLowerCase(), index % 12]));
 
 function normalizeDigits(value) {
-  return value.replace(/[०-९੦-੯]/gu, (digit) => {
+  return value.replace(/[०-९੦-੯০-৯૦-૯௦-௯]/gu, (digit) => {
     const codePoint = digit.codePointAt(0);
-    return String(codePoint >= 0x0a66 ? codePoint - 0x0a66 : codePoint - 0x0966);
+    const starts = [0x0966, 0x0a66, 0x09e6, 0x0ae6, 0x0be6];
+    const start = starts.find((candidate) => codePoint >= candidate && codePoint <= candidate + 9);
+    return start === undefined ? digit : String(codePoint - start);
   });
 }
 
@@ -25,15 +33,15 @@ export function deadlineSortValue(value) {
   if (match) {
     [, day, month, year] = match;
   } else {
-    match = normalized.match(/^(\d{1,2})\s+([\p{L}]+)(?:,?\s+(\d{4}))?$/u);
+    match = normalized.match(/^(\d{1,2})\s+([\p{L}\p{M}]+)(?:,?\s+(\d{4}))?$/u);
     if (match) {
       [, day, month, year] = match;
     } else {
-      match = normalized.match(/^([\p{L}]+)\s+(\d{1,2})(?:,?\s+(\d{4}))?$/u);
+      match = normalized.match(/^([\p{L}\p{M}]+)\s+(\d{1,2})(?:,?\s+(\d{4}))?$/u);
       if (match) [, month, day, year] = match;
     }
     if (!match) return Number.POSITIVE_INFINITY;
-    month = monthIndex.get(month);
+    month = monthIndex.get(month.toLocaleLowerCase());
     if (month === undefined) return Number.POSITIVE_INFINITY;
     month += 1;
     year ??= String(new Date().getFullYear());

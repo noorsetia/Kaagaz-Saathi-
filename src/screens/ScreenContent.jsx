@@ -9,7 +9,7 @@ import { sortCasesByDeadline } from "../lib/cases.js";
 import { confirmHeardValue } from "../lib/confirm.js";
 import { explainOfficialTerms } from "../lib/glossary.js";
 import { fraudCheck } from "../lib/fraudCheck.js";
-import { formatAmount, formatDate } from "../lib/formatValues.js";
+import { formatAmount, formatDate, getDaysUntilDate } from "../lib/formatValues.js";
 import { matchIntent } from "../lib/intent.js";
 import { getProcedure, getProcedureStepsForAllLanguages } from "../lib/procedures.js";
 import {
@@ -21,6 +21,10 @@ import {
 } from "../lib/reminders.js";
 import { summarize } from "../lib/summarize.js";
 import Icon from "../components/ui/Icon.jsx";
+import Badge from "../components/ui/Badge.jsx";
+import Button from "../components/ui/Button.jsx";
+import MicButton from "../components/MicButton.jsx";
+import VoiceActivity from "../components/VoiceActivity.jsx";
 
 const hasAiApiKey = Boolean(import.meta.env?.VITE_AI_API_KEY);
 
@@ -41,10 +45,10 @@ function PageHeading({ eyebrow, title, description, onSpeak, t }) {
   );
 }
 
-function Welcome({ go, t, speak, showVoiceUnavailable }) {
+function Welcome({ go, t, speak, showVoiceUnavailable, onDemo }) {
   return (
     <>
-      <VoiceWelcome go={go} speak={speak} showVoiceUnavailable={showVoiceUnavailable} />
+      <VoiceWelcome go={go} speak={speak} showVoiceUnavailable={showVoiceUnavailable} onDemo={onDemo} />
       <section className="task-section">
         <div className="section-heading">
           <div><p className="eyebrow">{t("tasksEyebrow")}</p><h2>{t("taskPrompt")}</h2></div>
@@ -78,7 +82,7 @@ function TaskCard({ icon, title, detail, color, onClick }) {
   );
 }
 
-function Capture({ go, speak, language, t }) {
+function Capture({ go, speak, language, t, demoStage }) {
   const [query, setQuery] = useState("");
   const [voiceError, setVoiceError] = useState(null);
   const [captureError, setCaptureError] = useState(null);
@@ -109,12 +113,13 @@ function Capture({ go, speak, language, t }) {
     );
   }, [recognition.error, t]);
 
-  function showAnalysis(text, confidence, source) {
+  function showAnalysis(text, confidence, source, imageUrl = null) {
     go("Result", {
       kind: "analysis",
       id: `${source}-${Date.now()}`,
       text,
       confidence,
+      imageUrl,
       fraud: fraudCheck(text),
       summary: summarize(text),
     });
@@ -139,7 +144,7 @@ function Capture({ go, speak, language, t }) {
         return;
       }
 
-      showAnalysis(text, confidence, "photo");
+      showAnalysis(text, confidence, "photo", URL.createObjectURL(image));
     } catch (error) {
       console.error("Document OCR failed", error);
       setCaptureError(error.code === "offline" ? "ocrOfflineError" : "ocrError");
@@ -176,10 +181,11 @@ function Capture({ go, speak, language, t }) {
         t={t}
       />
       <DocumentCapture
-        reading={reading}
-        progress={progress}
+        reading={reading || demoStage === "demoScanStage"}
+        progress={demoStage === "demoScanStage" ? 0.72 : progress}
         onCapture={processImage}
         onSelectSample={processSample}
+        demoMode={demoStage === "demoScanStage"}
         t={t}
       />
       {captureError && <p className="capture-error" role="alert">{t(captureError)}</p>}
@@ -214,14 +220,16 @@ function Capture({ go, speak, language, t }) {
           </button>
         ))}
       </div>
+      {filtered.length === 0 && <p className="empty-cases-note" role="status">{t("screenEmpty")}</p>}
       <p className="helper-note">{t("missingDocument")}</p>
     </>
   );
 }
 
-function AnalysisResult({ analysis, catalogDocument, go, language, speak, speakTwice, t }) {
+function AnalysisResult({ analysis, catalogDocument, go, language, speak, speakTwice, t, showToast }) {
   const { addCase } = usePanchayatCases();
   const [caseSaved, setCaseSaved] = useState(false);
+  const [slowSpeech, setSlowSpeech] = useState(false);
   const { fraud, summary } = analysis;
   const reasons = fraud.reasons.map((key) => explainOfficialTerms(t(key), language));
   const localizedAmounts = summary.amounts.map((amount) =>
@@ -232,6 +240,23 @@ function AnalysisResult({ analysis, catalogDocument, go, language, speak, speakT
   const signalKey = `fraudLevel${fraud.level[0].toUpperCase()}${fraud.level.slice(1)}`;
   const summaryHeading = analysis.displayTitle ?? t(summary.whatKey);
   const explainedSummaryHeading = explainOfficialTerms(summaryHeading, language);
+  const daysUntilDeadline = getDaysUntilDate(summary.deadline);
+  const localizedDayCount = new Intl.NumberFormat(language === "pa" ? "pa-IN" : `${language}-IN`)
+    .format(Math.abs(daysUntilDeadline ?? 0));
+  const urgency = daysUntilDeadline === null
+    ? null
+    : daysUntilDeadline < 0 ? "danger" : daysUntilDeadline <= 3 ? "warning" : "success";
+  const countdownLabel = daysUntilDeadline === null
+    ? ""
+    : daysUntilDeadline === 0
+      ? t("countdownDueToday")
+      : daysUntilDeadline === 1
+        ? t("countdownDayLeft")
+        : daysUntilDeadline > 1
+          ? t("countdownDaysLeft").replace("{count}", localizedDayCount)
+          : daysUntilDeadline === -1
+            ? t("countdownDayOverdue")
+            : t("countdownDaysOverdue").replace("{count}", localizedDayCount);
 
   function saveAsCase() {
     addCase({
@@ -243,43 +268,77 @@ function AnalysisResult({ analysis, catalogDocument, go, language, speak, speakT
       procedureSteps: getProcedureStepsForAllLanguages(summary.letterType),
     });
     setCaseSaved(true);
+    showToast("toastSaved");
   }
 
-  function speakValues(index = 0) {
+  function speakValues(index = 0, rate = slowSpeech ? 0.68 : 0.85) {
     if (index >= valuesToSpeak.length) return;
     speakTwice(valuesToSpeak[index], language, {
-      onEnd: () => speakValues(index + 1),
+      rate,
+      onEnd: () => speakValues(index + 1, rate),
     });
   }
 
-  function readAnalysis() {
+  function readAnalysis(rate = slowSpeech ? 0.68 : 0.85) {
     const safetyText = fraud.level === "green"
       ? t("fraudGreen")
       : `${t("fraudCaution")} ${reasons.join(". ")}`;
     speak(explainOfficialTerms(
       `${t(signalKey)}. ${safetyText} ${explainedSummaryHeading}. ${explainOfficialTerms(t(summary.actionKey), language)}`,
       language,
-    ), language, {
-      onEnd: () => speakValues(),
-    });
+    ), language, { rate, onEnd: () => speakValues(0, rate) });
   }
 
   useEffect(() => {
     readAnalysis();
   }, [analysis.id, language]);
 
+  useEffect(() => {
+    if (fraud.level === "green" || typeof navigator.vibrate !== "function") return;
+    navigator.vibrate(fraud.level === "red" ? [100, 50, 100] : 100);
+  }, [analysis.id, fraud.level]);
+
+  async function copySummary() {
+    const text = [
+      explainedSummaryHeading,
+      explainOfficialTerms(t(summary.actionKey), language),
+      ...localizedAmounts,
+      ...localizedDates,
+    ].filter(Boolean).join("\n");
+    try {
+      if (!navigator.clipboard?.writeText) throw new Error("Clipboard is unavailable");
+      await navigator.clipboard.writeText(text);
+      showToast("toastCopied");
+    } catch (error) {
+      console.error("Summary could not be copied", error);
+      showToast("toastCopyError", "error");
+    }
+  }
+
   return (
     <>
+      {analysis.imageUrl && (
+        <figure className="result-photo-card">
+          <img src={analysis.imageUrl} alt={t("scannedPhotoAlt")} />
+          <figcaption>{t("scannedPhotoCaption")}</figcaption>
+        </figure>
+      )}
       <section className={`fraud-signal-card signal-${fraud.level}`} aria-live="polite">
         <span className="fraud-signal-icon" aria-hidden="true">
-          {fraud.level === "red" ? "⛔" : fraud.level === "yellow" ? "⚠️" : "✓"}
+          <Icon name={fraud.level === "red" || fraud.level === "yellow" ? "shield" : "check"} size={34} />
         </span>
         <div>
           <p className="eyebrow">{t("fraudSection")}</p>
           <h1>{t(signalKey)}</h1>
-          {fraud.level !== "green" && <p className="fraud-caution">{t("fraudCaution")}</p>}
+          <p className="fraud-verdict">{t(fraud.level === "green" ? "fraudGreen" : "fraudCaution")}</p>
           <ul className="fraud-reasons">
-            {(reasons.length ? reasons : [t("fraudGreen")]).map((reason) => <li key={reason}>{reason}</li>)}
+            {(reasons.length ? reasons : [t("fraudGreen")]).map((reason) => (
+              <li key={reason}>
+                <button type="button" className="fraud-reason-button" onClick={() => speak(reason, language)}>
+                  {reason}
+                </button>
+              </li>
+            ))}
           </ul>
         </div>
       </section>
@@ -291,25 +350,45 @@ function AnalysisResult({ analysis, catalogDocument, go, language, speak, speakT
         t={t}
       />
       <section className="analysis-summary">
-        <div>
+        <div className="analysis-action-summary">
           <h2>{t("summaryAction")}</h2>
           <p>{explainOfficialTerms(t(summary.actionKey), language)}</p>
         </div>
-        {summary.amounts.length > 0 && (
-          <div className="analysis-highlights">
-            <h2>{t("amountsHeading")}</h2>
-            <div className="analysis-highlight-grid">
-              {localizedAmounts.map((amount) => <strong key={amount}>{amount}</strong>)}
+        <div className="summary-metrics">
+          {summary.amounts.length > 0 && (
+            <div className="analysis-highlights summary-metric-card">
+              <h2>{t("amountsHeading")}</h2>
+              <div className="analysis-highlight-grid">
+                {localizedAmounts.map((amount) => <strong key={amount}>{amount}</strong>)}
+              </div>
             </div>
+          )}
+          <div className="analysis-highlights summary-metric-card">
+            <h2>{t("summaryDeadline")}</h2>
+            <div className="analysis-highlight-grid">
+              {(localizedDates.length ? localizedDates : [t("noDateFound")]).map((date) => (
+                <strong key={date}>{date}</strong>
+              ))}
+            </div>
+            {countdownLabel && <Badge variant={urgency} className="deadline-countdown">{countdownLabel}</Badge>}
           </div>
-        )}
-        <div className="analysis-highlights">
-          <h2>{t("summaryDeadline")}</h2>
-          <div className="analysis-highlight-grid">
-            {(localizedDates.length ? localizedDates : [t("noDateFound")]).map((date) => (
-              <strong key={date}>{date}</strong>
-            ))}
-          </div>
+        </div>
+        <div className="analysis-listen-controls">
+          <Button type="button" variant="secondary" icon="volume" onClick={() => readAnalysis()}>
+            {t("listenAgain")}
+          </Button>
+          <Button
+            type="button"
+            variant="secondary"
+            aria-pressed={slowSpeech}
+            onClick={() => {
+              const nextValue = !slowSpeech;
+              setSlowSpeech(nextValue);
+              showToast(nextValue ? "slowSpeedOn" : "slowSpeedOff");
+            }}
+          >
+            {t("slowSpeech")}
+          </Button>
         </div>
         {!summary.recognized && (
           <div className="unknown-letter-help">
@@ -337,33 +416,38 @@ function AnalysisResult({ analysis, catalogDocument, go, language, speak, speakT
       )}
 
       <details className="extracted-text">
-        <summary>{t("extractedText")}</summary>
+        <summary>{t("whatLetterSays")}</summary>
         <p>{explainOfficialTerms(analysis.text, language)}</p>
       </details>
 
       {!hasAiApiKey && <p className="ai-note">{t("aiKeyNotSet")}</p>}
 
-      {analysis.kind === "analysis" && (
-        <button
-          className="button button-primary save-case-button"
-          onClick={saveAsCase}
-          disabled={caseSaved}
+      <div className="result-action-bar" role="group" aria-label={t("resultActions")}>
+        <button type="button" onClick={() => go("Form")}>
+          <Icon name="reply" size={19} /><span>{t("actionReplyForm")}</span>
+        </button>
+        <button type="button" onClick={() => go("Reminder")}>
+          <Icon name="calendar" size={19} /><span>{t("actionRemind")}</span>
+        </button>
+        <button type="button" onClick={saveAsCase} disabled={caseSaved}>
+          <Icon name="village" size={19} /><span>{caseSaved ? t("caseSaved") : t("actionSavePanchayat")}</span>
+        </button>
+        <a
+          href={`https://wa.me/?text=${encodeURIComponent([
+            explainedSummaryHeading,
+            explainOfficialTerms(t(summary.actionKey), language),
+            ...localizedAmounts,
+            ...localizedDates,
+          ].filter(Boolean).join("\n"))}`}
+          target="_blank"
+          rel="noreferrer"
         >
-          {caseSaved ? t("caseSaved") : t("saveAsCase")}
-        </button>
-      )}
-
-      <div className="analysis-actions">
-        <button className="icon-action-button" onClick={readAnalysis} aria-label={t("repeat")} title={t("repeat")}>
-          <span aria-hidden="true">↻</span><small>{t("repeat")}</small>
-        </button>
-        <button className="icon-action-button" onClick={() => go("Form")} aria-label={t("next")} title={t("next")}>
-          <span aria-hidden="true">→</span><small>{t("next")}</small>
-        </button>
-        <button className="icon-action-button" onClick={() => go("PanchayatMode")} aria-label={t("help")} title={t("help")}>
-          <span aria-hidden="true">?</span><small>{t("help")}</small>
-        </button>
+          <Icon name="share" size={19} /><span>{t("actionShare")}</span>
+        </a>
       </div>
+      <button className="text-button result-copy-button" onClick={copySummary}>
+        <Icon name="copy" size={18} />{t("copySummary")}
+      </button>
     </>
   );
 }
@@ -462,7 +546,7 @@ function FollowUpQuestions({ analysis, language, speak, t }) {
   );
 }
 
-function Result({ go, documentId, analysis, language, speak, speakTwice, t }) {
+function Result({ go, documentId, analysis, language, speak, speakTwice, t, showToast }) {
   const doc = t("documents").find((item) => item.id === documentId) ?? t("documents")[0];
   const documentText = `${doc.title}\n${doc.description}`;
   const displayedAnalysis = analysis ?? {
@@ -484,11 +568,12 @@ function Result({ go, documentId, analysis, language, speak, speakTwice, t }) {
       speak={speak}
       speakTwice={speakTwice}
       t={t}
+      showToast={showToast}
     />
   );
 }
 
-function Form({ speak, language, t, showVoiceUnavailable }) {
+function Form({ speak, language, t, showVoiceUnavailable, showToast }) {
   const [phase, setPhase] = useState("start");
   const [step, setStep] = useState(0);
   const [values, setValues] = useState({ name: "", village: "", amount: "" });
@@ -609,6 +694,7 @@ function Form({ speak, language, t, showVoiceUnavailable }) {
         },
       });
       pdf.save("kaagaz-saathi-reply-form.pdf");
+      showToast("toastDownloaded");
     } catch (error) {
       console.error("Reply form PDF generation failed", error);
       setFormError(t("formPdfError"));
@@ -637,16 +723,26 @@ function Form({ speak, language, t, showVoiceUnavailable }) {
       {phase === "start" && (
         <section className="success-card form-start-card">
           <p>{t("formStartHint")}</p>
+          <MicButton
+            state={recognition.listening ? "listening" : "idle"}
+            label={recognition.listening ? t("microphoneListening") : t("formVoiceButton")}
+            onClick={() => recognition.listening ? recognition.stop() : beginVoiceCapture()}
+            disabled={!speechRecognitionSupported}
+            audioLevel={recognition.audioLevel}
+            audioLevelAvailable={recognition.audioLevelAvailable}
+          />
+          <VoiceActivity
+            listening={recognition.listening}
+            level={recognition.audioLevel}
+            levelAvailable={recognition.audioLevelAvailable}
+            transcript={recognition.interimTranscript}
+            hint={t("voiceListeningHint")}
+          />
+          {!speechRecognitionSupported && <p className="speech-feedback">{t("microphoneUnavailable")}</p>}
           <div className="form-actions">
             <button className="button button-secondary" onClick={() => setPhase("declined")}>{t("no")}</button>
             <button className="button button-primary" onClick={startAnswering}>{t("yes")}</button>
-            {speechRecognitionSupported && (
-              <button className="button button-secondary" onClick={beginVoiceCapture}>
-                {recognition.listening ? t("microphoneListening") : t("formVoiceButton")}
-              </button>
-            )}
           </div>
-          {!speechRecognitionSupported && <p className="speech-feedback">{t("microphoneUnavailable")}</p>}
           {voiceError && <p className="speech-feedback" role="status">{t(voiceError)}</p>}
         </section>
       )}
@@ -668,10 +764,23 @@ function Form({ speak, language, t, showVoiceUnavailable }) {
             onChange={(event) => setDraft(event.target.value)}
             placeholder={t("formPlaceholder")}
           />
+          <MicButton
+            state={recognition.listening ? "listening" : "idle"}
+            label={recognition.listening ? t("microphoneListening") : t("formVoiceButton")}
+            onClick={() => recognition.listening ? recognition.stop() : beginVoiceCapture()}
+            disabled={!speechRecognitionSupported}
+            audioLevel={recognition.audioLevel}
+            audioLevelAvailable={recognition.audioLevelAvailable}
+          />
+          <VoiceActivity
+            listening={recognition.listening}
+            level={recognition.audioLevel}
+            levelAvailable={recognition.audioLevelAvailable}
+            transcript={recognition.interimTranscript}
+            hint={t("voiceListeningHint")}
+          />
+          {!speechRecognitionSupported && <p className="speech-feedback">{t("microphoneUnavailable")}</p>}
           <div className="form-actions">
-            <button className="button button-secondary" onClick={beginVoiceCapture}>
-              {recognition.listening ? t("microphoneListening") : t("formVoiceButton")}
-            </button>
             <button className="button button-primary" onClick={() => showConfirmation(draft)}>{t("next")}</button>
           </div>
           {voiceError && <p className="speech-feedback" role="status">{t(voiceError)}</p>}
@@ -680,6 +789,7 @@ function Form({ speak, language, t, showVoiceUnavailable }) {
       )}
       {phase === "confirm" && (
         <section className="success-card form-confirm-card">
+          <p className="eyebrow">{prompts[step]}</p>
           <h2>{t("confirmQuestion")}</h2>
           <p>{t("heardValue")}</p>
           <input
@@ -701,19 +811,34 @@ function Form({ speak, language, t, showVoiceUnavailable }) {
           <div className="form-actions">
             <button className="button button-secondary" onClick={() => confirmAnswer(false)}>{t("confirmNo")}</button>
             <button className="button button-primary" onClick={() => confirmAnswer(true)}>{t("confirmYes")}</button>
-            {speechRecognitionSupported && (
-              <button className="button button-secondary" onClick={beginVoiceCapture}>
-                {recognition.listening ? t("microphoneListening") : t("formVoiceButton")}
-              </button>
-            )}
           </div>
+          <MicButton
+            state={recognition.listening ? "listening" : "idle"}
+            label={recognition.listening ? t("microphoneListening") : t("formVoiceButton")}
+            onClick={() => recognition.listening ? recognition.stop() : beginVoiceCapture()}
+            disabled={!speechRecognitionSupported}
+            audioLevel={recognition.audioLevel}
+            audioLevelAvailable={recognition.audioLevelAvailable}
+          />
+          <VoiceActivity
+            listening={recognition.listening}
+            level={recognition.audioLevel}
+            levelAvailable={recognition.audioLevelAvailable}
+            transcript={recognition.interimTranscript}
+            hint={t("voiceListeningHint")}
+          />
+          {!speechRecognitionSupported && <p className="speech-feedback">{t("microphoneUnavailable")}</p>}
           {voiceError && <p className="speech-feedback" role="status">{t(voiceError)}</p>}
         </section>
       )}
       {phase === "complete" && (
-        <section className="success-card">
-          <span aria-hidden="true">✅</span>
+        <section className="success-card reply-pdf-preview">
+          <span className="success-tick" aria-hidden="true"><Icon name="check" size={36} strokeWidth={3} /></span>
           <h2>{t("formDone")}</h2>
+          <div className="pdf-preview-heading">
+            <Icon name="reply" size={24} />
+            <strong>{t("pdfPreviewTitle")}</strong>
+          </div>
           <dl className="reply-values">
             {valueKeys.map((key, index) => (
               <div key={key}><dt>{t(`pdf${["Name", "Village", "Amount"][index]}Label`)}</dt><dd>{values[key]}</dd></div>
@@ -740,11 +865,14 @@ function Form({ speak, language, t, showVoiceUnavailable }) {
   );
 }
 
-function Reminder({ speak, language, t, showVoiceUnavailable }) {
+function Reminder({ speak, language, t, showVoiceUnavailable, showToast }) {
   const [saved, setSaved] = useState(null);
   const [task, setTask] = useState("");
   const [date, setDate] = useState("");
   const [daysBefore, setDaysBefore] = useState(null);
+  const [step, setStep] = useState("task");
+  const [phase, setPhase] = useState("input");
+  const [draft, setDraft] = useState("");
   const [error, setError] = useState("");
   const [permissionNote, setPermissionNote] = useState("");
   const recognition = useSpeechRecognition(speechLocales[language]);
@@ -753,14 +881,15 @@ function Reminder({ speak, language, t, showVoiceUnavailable }) {
   useEffect(() => {
     if (!recognition.transcript || recognition.transcript === handledTranscript.current) return;
     handledTranscript.current = recognition.transcript;
-    const days = parseReminderLeadDays(recognition.transcript);
-    if (days) {
-      setDaysBefore(days);
-      setError("");
-    } else {
-      setError("reminderInvalidLead");
+    if (phase === "confirm") {
+      const { intent } = matchIntent(recognition.transcript);
+      if (intent === "yes") confirmStep(true);
+      else if (intent === "no") confirmStep(false);
+      else setError("couldNotHearClearly");
+      return;
     }
-  }, [recognition.transcript, t]);
+    showConfirmation(recognition.transcript);
+  }, [recognition.transcript, step, phase]);
 
   useEffect(() => {
     if (!recognition.error) return;
@@ -773,12 +902,92 @@ function Reminder({ speak, language, t, showVoiceUnavailable }) {
     );
   }, [recognition.error]);
 
-  async function saveReminder() {
-    if (!task.trim() || !date || !daysBefore) {
-      setError(!daysBefore ? "reminderInvalidLead" : "reminderRequired");
+  function normalizeDate(value) {
+    const digitStarts = [0x0966, 0x0a66, 0x09e6, 0x0ae6, 0x0be6];
+    const normalizedText = value.normalize("NFC").replace(/[०-९੦-੯০-৯૦-૯௦-௯]/gu, (digit) => {
+      const codePoint = digit.codePointAt(0);
+      const start = digitStarts.find((candidate) => codePoint >= candidate && codePoint <= candidate + 9);
+      return start === undefined ? digit : String(codePoint - start);
+    }).trim();
+    const isoDate = normalizedText.match(/^(\d{4})-(\d{2})-(\d{2})$/u);
+    const numericDate = normalizedText.match(/(?:^|\D)(\d{1,2})[/-](\d{1,2})[/-](\d{4})(?!\d)/u);
+    let normalized = normalizedText;
+    if (numericDate) {
+      const [, day, month, year] = numericDate;
+      normalized = `${year}-${month.padStart(2, "0")}-${day.padStart(2, "0")}`;
+    } else if (!isoDate) {
+      const dayFirst = normalizedText.match(/(\d{1,2})\s+([\p{L}\p{M}]+)\s+(\d{4})/u);
+      const monthFirst = normalizedText.match(/([\p{L}\p{M}]+)\s+(\d{1,2}),?\s+(\d{4})/u);
+      const monthNames = [
+        ...t("monthNames"),
+        "January", "February", "March", "April", "May", "June",
+        "July", "August", "September", "October", "November", "December",
+      ];
+      const dateParts = dayFirst
+        ? { day: dayFirst[1], monthName: dayFirst[2] }
+        : monthFirst
+          ? { day: monthFirst[2], monthName: monthFirst[1] }
+          : null;
+      if (dateParts) {
+        const month = monthNames.findIndex((monthName) =>
+          monthName.normalize("NFC").toLocaleLowerCase() === dateParts.monthName.toLocaleLowerCase());
+        if (month >= 0) {
+          normalized = `${dayFirst?.[3] ?? monthFirst[3]}-${String(month + 1).padStart(2, "0")}-${dateParts.day.padStart(2, "0")}`;
+        } else {
+          const parsed = new Date(normalizedText);
+          if (Number.isNaN(parsed.getTime())) return null;
+          normalized = `${parsed.getUTCFullYear()}-${String(parsed.getUTCMonth() + 1).padStart(2, "0")}-${String(parsed.getUTCDate()).padStart(2, "0")}`;
+        }
+      } else {
+        const parsed = new Date(normalizedText);
+        if (Number.isNaN(parsed.getTime())) return null;
+        normalized = `${parsed.getUTCFullYear()}-${String(parsed.getUTCMonth() + 1).padStart(2, "0")}-${String(parsed.getUTCDate()).padStart(2, "0")}`;
+      }
+    }
+    const match = normalized.match(/^(\d{4})-(\d{2})-(\d{2})$/u);
+    if (!match) return null;
+    const [, year, month, day] = match;
+    const parsedDate = new Date(Date.UTC(Number(year), Number(month) - 1, Number(day)));
+    return parsedDate.getUTCFullYear() === Number(year)
+      && parsedDate.getUTCMonth() === Number(month) - 1
+      && parsedDate.getUTCDate() === Number(day)
+      ? normalized
+      : null;
+  }
+
+  function showConfirmation(value) {
+    const cleanValue = value.trim();
+    if (!cleanValue) {
+      setError(step === "days" ? "reminderInvalidLead" : "reminderRequired");
       return;
     }
-    const triggerAt = getReminderTriggerAt(date, daysBefore);
+    if (step === "date") {
+      const normalized = normalizeDate(cleanValue);
+      if (!normalized) {
+        setError("reminderDateVoiceHint");
+        return;
+      }
+      setDraft(normalized);
+    } else if (step === "days") {
+      const days = parseReminderLeadDays(cleanValue);
+      if (!days) {
+        setError("reminderInvalidLead");
+        return;
+      }
+      setDraft(String(days));
+    } else {
+      setDraft(cleanValue);
+    }
+    setError("");
+    setPhase("confirm");
+  }
+
+  async function saveReminder(nextTask = task, nextDate = date, nextDaysBefore = daysBefore) {
+    if (!nextTask.trim() || !nextDate || !nextDaysBefore) {
+      setError(!nextDaysBefore ? "reminderInvalidLead" : "reminderRequired");
+      return;
+    }
+    const triggerAt = getReminderTriggerAt(nextDate, nextDaysBefore);
     if (triggerAt.getTime() <= Date.now()) {
       setError("reminderLeadPast");
       return;
@@ -800,11 +1009,11 @@ function Reminder({ speak, language, t, showVoiceUnavailable }) {
       ? ""
       : notificationSupported ? "reminderPermissionError" : "reminderNotificationUnavailable");
     const reminder = {
-      task: task.trim(),
+      task: nextTask.trim(),
       triggerAt,
       onDue: () => {
         const title = t("reminderNotificationTitle");
-        const body = t("reminderNotificationBody").replace("{task}", task.trim());
+        const body = t("reminderNotificationBody").replace("{task}", nextTask.trim());
         if ("Notification" in window && Notification.permission === "granted") {
           try {
             new Notification(title, { body });
@@ -816,7 +1025,44 @@ function Reminder({ speak, language, t, showVoiceUnavailable }) {
       },
     };
     scheduleReminder(reminder);
-    setSaved({ task: task.trim(), date, daysBefore, triggerAt });
+    setSaved({ task: nextTask.trim(), date: nextDate, daysBefore: nextDaysBefore, triggerAt });
+    showToast("toastSaved");
+  }
+
+  async function confirmStep(isCorrect) {
+    if (!isCorrect) {
+      setDraft("");
+      setPhase("input");
+      setError("");
+      return;
+    }
+    if (step === "task") {
+      setTask(draft);
+      setStep("date");
+      setDraft("");
+      setPhase("input");
+      return;
+    }
+    if (step === "date") {
+      setDate(draft);
+      setStep("days");
+      setDraft("");
+      setPhase("input");
+      return;
+    }
+    const parsedDays = parseReminderLeadDays(draft);
+    setDaysBefore(parsedDays);
+    await saveReminder(task, date, parsedDays);
+  }
+
+  function startVoiceCapture() {
+    if (!supportsSpeechRecognition()) {
+      setError("microphoneUnavailable");
+      return;
+    }
+    handledTranscript.current = "";
+    setError("");
+    recognition.start();
   }
 
   function downloadCalendarFile() {
@@ -837,6 +1083,7 @@ function Reminder({ speak, language, t, showVoiceUnavailable }) {
     link.click();
     link.remove();
     window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+    showToast("toastDownloaded");
   }
 
   return (
@@ -849,19 +1096,39 @@ function Reminder({ speak, language, t, showVoiceUnavailable }) {
         t={t}
       />
       {saved ? (
-        <section className="success-card">
+        <section className="success-card reminder-preview-card">
           <span aria-hidden="true">🔔</span>
           <h2>{t("reminderScheduled")}</h2>
           <p>{t("reminderScheduledText")}</p>
+          <div className="pdf-preview-heading">
+            <Icon name="calendar" size={24} />
+            <strong>{t("reminderPreviewTitle")}</strong>
+          </div>
+          <dl className="reply-values">
+            <div><dt>{t("reminderTaskLabel")}</dt><dd>{saved.task}</dd></div>
+            <div><dt>{t("reminderDateLabel")}</dt><dd>{saved.date}</dd></div>
+            <div><dt>{t("reminderDaysBefore")}</dt><dd>{saved.daysBefore}</dd></div>
+          </dl>
           {permissionNote && <p className="form-error" role="status">{t(permissionNote)}</p>}
           <button className="button button-primary" onClick={downloadCalendarFile}>
             {t("reminderDownloadCalendar")}
           </button>
+          <a
+            className="button button-secondary"
+            href={`https://wa.me/?text=${encodeURIComponent(`${t("reminderShareText")} ${saved.task} — ${saved.date}`)}`}
+            target="_blank"
+            rel="noreferrer"
+          >
+            {t("reminderShareWhatsApp")}
+          </a>
           <button className="button button-secondary" onClick={() => {
             setSaved(null);
             setTask("");
             setDate("");
             setDaysBefore(null);
+            setStep("task");
+            setDraft("");
+            setPhase("input");
             setPermissionNote("");
           }}>
             {t("reminderAddAnother")}
@@ -869,56 +1136,94 @@ function Reminder({ speak, language, t, showVoiceUnavailable }) {
         </section>
       ) : (
         <section className="form-card reminder-form">
-          <label htmlFor="reminder-title">{t("reminderTaskLabel")}</label>
-          <input
-            id="reminder-title"
-            value={task}
-            onChange={(event) => setTask(event.target.value)}
-            placeholder={t("reminderTaskPlaceholder")}
-          />
-          <label htmlFor="reminder-date">{t("reminderDateLabel")}</label>
-          <input id="reminder-date" type="date" value={date} onChange={(event) => setDate(event.target.value)} />
-          <fieldset className="reminder-days">
-            <legend>{t("reminderDaysBefore")}</legend>
-            <p>{t("reminderVoiceHint")}</p>
-            <div className="reminder-day-options">
-              {reminderLeadOptions.map((days, index) => (
-                <button
-                  key={days}
-                  type="button"
-                  className={daysBefore === days ? "reminder-day-option selected" : "reminder-day-option"}
-                  aria-pressed={daysBefore === days}
-                  onClick={() => { setDaysBefore(days); setError(""); }}
-                >
-                  {t("reminderDaysOptions")[index]}
-                </button>
-              ))}
+          <div className="step-count">{t("reminderStepCount").replace("{step}", String(["task", "date", "days"].indexOf(step) + 1))}</div>
+          <div className="progress-track"><span style={{ width: `${(["task", "date", "days"].indexOf(step) + 1) / 3 * 100}%` }} /></div>
+          <label htmlFor="reminder-answer">{t(step === "task" ? "reminderTaskLabel" : step === "date" ? "reminderDateLabel" : "reminderDaysBefore")}</label>
+          {phase === "input" && (
+            <>
+              <input
+                id="reminder-answer"
+                type={step === "date" ? "date" : step === "days" ? "number" : "text"}
+                min={step === "days" ? "1" : undefined}
+                value={draft}
+                onChange={(event) => setDraft(event.target.value)}
+                placeholder={step === "task" ? t("reminderTaskPlaceholder") : step === "date" ? t("reminderDateVoiceHint") : t("reminderDaysPlaceholder")}
+              />
+              {step === "days" && (
+                <div className="reminder-day-options">
+                  {reminderLeadOptions.map((days, index) => (
+                    <button
+                      key={days}
+                      type="button"
+                      className="reminder-day-option"
+                      onClick={() => showConfirmation(String(days))}
+                    >
+                      {t("reminderDaysOptions")[index]}
+                    </button>
+                  ))}
+                </div>
+              )}
+              <MicButton
+                state={recognition.listening ? "listening" : "idle"}
+                label={recognition.listening ? t("microphoneListening") : t("reminderVoiceButton")}
+                onClick={() => recognition.listening ? recognition.stop() : startVoiceCapture()}
+                disabled={!supportsSpeechRecognition()}
+                audioLevel={recognition.audioLevel}
+                audioLevelAvailable={recognition.audioLevelAvailable}
+              />
+              <VoiceActivity
+                listening={recognition.listening}
+                level={recognition.audioLevel}
+                levelAvailable={recognition.audioLevelAvailable}
+                transcript={recognition.interimTranscript}
+                hint={t("voiceListeningHint")}
+              />
+              <button className="button button-primary full-button" onClick={() => showConfirmation(draft)}>
+                {t("next")}
+              </button>
+            </>
+          )}
+          {phase === "confirm" && (
+            <div className="success-card reminder-confirm-card">
+              <h2>{t("confirmQuestion")}</h2>
+              <input
+                value={draft}
+                onChange={(event) => setDraft(event.target.value)}
+                aria-label={t("heardValue")}
+                type={step === "date" ? "date" : "text"}
+              />
+              <MicButton
+                state={recognition.listening ? "listening" : "idle"}
+                label={recognition.listening ? t("microphoneListening") : t("reminderVoiceButton")}
+                onClick={() => recognition.listening ? recognition.stop() : startVoiceCapture()}
+                disabled={!supportsSpeechRecognition()}
+                audioLevel={recognition.audioLevel}
+                audioLevelAvailable={recognition.audioLevelAvailable}
+              />
+              <VoiceActivity
+                listening={recognition.listening}
+                level={recognition.audioLevel}
+                levelAvailable={recognition.audioLevelAvailable}
+                transcript={recognition.interimTranscript}
+                hint={t("voiceListeningHint")}
+              />
+              {!supportsSpeechRecognition() && <p className="speech-feedback">{t("microphoneUnavailable")}</p>}
+              <div className="form-actions">
+                <button className="button button-secondary" onClick={() => confirmStep(false)}>{t("confirmNo")}</button>
+                <button className="button button-primary" onClick={() => confirmStep(true)}>{t("confirmYes")}</button>
+              </div>
             </div>
-            <button
-              type="button"
-              className="button button-secondary"
-              onClick={() => {
-                handledTranscript.current = "";
-                setError("");
-                recognition.start();
-              }}
-            >
-              {recognition.listening ? t("microphoneListening") : t("followUpAskVoice")}
-            </button>
-            {recognition.error === "unsupported" && <p className="speech-feedback">{t("microphoneUnavailable")}</p>}
-          </fieldset>
-          <p className="reminder-calendar-note">{t("reminderIcsExplain")}</p>
+          )}
+          {step === "date" && phase === "input" && <p className="helper-note">{t("reminderVoiceHint")}</p>}
           {error && <p className="form-error" role="alert">{t(error)}</p>}
-          <button className="button button-primary full-button" onClick={saveReminder}>
-            🔔 {t("reminderSave")}
-          </button>
+          <p className="reminder-calendar-note">{t("reminderIcsExplain")}</p>
         </section>
       )}
     </>
   );
 }
 
-function ApplicationDraft({ language, speak, showVoiceUnavailable, t }) {
+function ApplicationDraft({ language, speak, showVoiceUnavailable, showToast, t }) {
   const [villagerName, setVillagerName] = useState("");
   const [issue, setIssue] = useState("");
   const [activeField, setActiveField] = useState(null);
@@ -983,6 +1288,7 @@ function ApplicationDraft({ language, speak, showVoiceUnavailable, t }) {
         },
       });
       pdf.save("kaagaz-saathi-villager-application.pdf");
+      showToast("toastDownloaded");
     } catch (error) {
       console.error("Panchayat application PDF generation failed", error);
       setFormError(t("applicationPdfError"));
@@ -1041,12 +1347,17 @@ function ApplicationDraft({ language, speak, showVoiceUnavailable, t }) {
   );
 }
 
-function PanchayatMode({ go, speak, language, t, action, showVoiceUnavailable }) {
+function PanchayatMode({ go, speak, language, t, action, showVoiceUnavailable, showToast }) {
   const services = t("panchayatServices");
   const documents = t("documents");
-  const { cases, setCaseStatus } = usePanchayatCases();
+  const { cases, setCaseStatus, setProcedureStep } = usePanchayatCases();
   const sortedCases = sortCasesByDeadline(cases);
   const pendingCases = sortedCases.filter((caseItem) => caseItem.status === "pending");
+  const doneCases = sortedCases.filter((caseItem) => caseItem.status === "done");
+  const dueSoonCases = pendingCases.filter((caseItem) => {
+    const daysLeft = getDaysUntilDate(caseItem.deadline);
+    return daysLeft !== null && daysLeft >= 0 && daysLeft <= 3;
+  });
 
   function readPendingWork() {
     if (!pendingCases.length) {
@@ -1082,13 +1393,28 @@ function PanchayatMode({ go, speak, language, t, action, showVoiceUnavailable })
           <div><p className="eyebrow">{t("casesTitle")}</p><h2>{t("pendingWork")}</h2></div>
           <button className="button button-secondary" onClick={readPendingWork}>{t("readPendingWork")}</button>
         </div>
+        <div className="case-count-chips" aria-label={t("caseCounts")}>
+          <div className="case-count-chip pending"><span>{t("caseStatusPending")}</span><strong>{pendingCases.length}</strong></div>
+          <div className="case-count-chip due"><span>{t("caseDueSoon")}</span><strong>{dueSoonCases.length}</strong></div>
+          <div className="case-count-chip done"><span>{t("caseStatusDone")}</span><strong>{doneCases.length}</strong></div>
+        </div>
         {!sortedCases.length ? (
-          <p className="empty-cases-note">{t("noCases")}</p>
+          <div className="empty-cases-state">
+            <svg viewBox="0 0 180 130" role="img" aria-label={t("emptyCasesIllustration")}>
+              <path d="M25 105h130M42 102V48l48-28 48 28v54" fill="none" stroke="currentColor" strokeWidth="5" strokeLinejoin="round" />
+              <path d="M71 102V70h38v32M56 57h18m32 0h18" fill="none" stroke="currentColor" strokeWidth="5" strokeLinecap="round" />
+              <circle cx="90" cy="47" r="8" fill="currentColor" />
+              <path d="M90 55v20m-12-10h24m-12 10-10 15m10-15 10 15" fill="none" stroke="currentColor" strokeWidth="4" strokeLinecap="round" />
+            </svg>
+            <h3>{t("noCases")}</h3>
+            <p>{t("emptyCasesHint")}</p>
+          </div>
         ) : (
           <div className="panchayat-case-list">
             {sortedCases.map((caseItem) => {
               const procedure = getProcedure(caseItem.documentType, language);
               const procedureSteps = caseItem.procedureSteps[language] ?? procedure.steps;
+              const caseDaysLeft = getDaysUntilDate(caseItem.deadline);
               return (
                 <article className="panchayat-case-card" key={caseItem.id}>
                   <div className="case-card-heading">
@@ -1110,12 +1436,35 @@ function PanchayatMode({ go, speak, language, t, action, showVoiceUnavailable })
                       ? formatDate(caseItem.deadline, language, t("monthNames"))
                       : t("noDateFound")}
                   </p>
+                  {caseItem.status === "pending" && caseDaysLeft !== null && (
+                    <Badge
+                      variant={caseDaysLeft < 0 ? "danger" : caseDaysLeft <= 3 ? "warning" : "success"}
+                      className="case-countdown"
+                    >
+                      {caseDaysLeft < 0
+                        ? t("caseOverdue")
+                        : caseDaysLeft === 0
+                          ? t("countdownDueToday")
+                          : t("countdownDaysLeft").replace(
+                            "{count}",
+                            new Intl.NumberFormat(`${language}-IN`).format(caseDaysLeft),
+                          )}
+                    </Badge>
+                  )}
                   <details className="case-procedure-details">
                     <summary>{t("caseProcedureTitle")}</summary>
                     {procedureSteps.length ? (
                       <ol>
                         {procedureSteps.map((step, index) => (
                           <li key={`${caseItem.id}-${index}`}>
+                            <label className="procedure-check-row">
+                              <input
+                                type="checkbox"
+                                checked={(caseItem.completedProcedureSteps ?? []).includes(index)}
+                                onChange={(event) => setProcedureStep(caseItem.id, index, event.target.checked)}
+                              />
+                              <span>{t("procedureStepDone").replace("{step}", String(index + 1))}</span>
+                            </label>
                             <p><strong>{t("procedureOffice")}:</strong> {explainOfficialTerms(step.office, language)}</p>
                             <p><strong>{t("procedureDocuments")}:</strong> {explainOfficialTerms(step.documents, language)}</p>
                             <p><strong>{t("procedureTimeline")}:</strong> {explainOfficialTerms(step.timeline, language)}</p>
@@ -1146,6 +1495,7 @@ function PanchayatMode({ go, speak, language, t, action, showVoiceUnavailable })
         language={language}
         speak={speak}
         showVoiceUnavailable={showVoiceUnavailable}
+        showToast={showToast}
         t={t}
       />
       <div className="service-list">
@@ -1173,13 +1523,16 @@ export default function ScreenContent({
   speak,
   speakTwice,
   showVoiceUnavailable,
+  showToast,
+  onDemo,
+  demoStage,
   document: documentId,
   analysis,
   panchayatAction,
 }) {
   switch (screen) {
     case "Capture":
-      return <Capture go={go} speak={speak} language={language} t={t} />;
+      return <Capture go={go} speak={speak} language={language} t={t} demoStage={demoStage} />;
     case "Result":
       return (
         <Result
@@ -1190,12 +1543,13 @@ export default function ScreenContent({
           speak={speak}
           speakTwice={speakTwice}
           t={t}
+          showToast={showToast}
         />
       );
     case "Form":
-      return <Form speak={speak} language={language} t={t} showVoiceUnavailable={showVoiceUnavailable} />;
+      return <Form speak={speak} language={language} t={t} showVoiceUnavailable={showVoiceUnavailable} showToast={showToast} />;
     case "Reminder":
-      return <Reminder speak={speak} language={language} t={t} showVoiceUnavailable={showVoiceUnavailable} />;
+      return <Reminder speak={speak} language={language} t={t} showVoiceUnavailable={showVoiceUnavailable} showToast={showToast} />;
     case "PanchayatMode":
       return (
         <PanchayatMode
@@ -1205,9 +1559,10 @@ export default function ScreenContent({
           t={t}
           action={panchayatAction}
           showVoiceUnavailable={showVoiceUnavailable}
+          showToast={showToast}
         />
       );
     default:
-      return <Welcome go={go} t={t} speak={speak} showVoiceUnavailable={showVoiceUnavailable} />;
+      return <Welcome go={go} t={t} speak={speak} showVoiceUnavailable={showVoiceUnavailable} onDemo={onDemo} />;
   }
 }

@@ -12,6 +12,11 @@ export default function LanguageSelector() {
         <option value="hi">{t("languageHindi")}</option>
         <option value="pa">{t("languagePunjabi")}</option>
         <option value="en">{t("languageEnglish")}</option>
+        <option value="mr">{t("languageMarathi")}</option>
+        <option value="gu">{t("languageGujarati")}</option>
+        <option value="bn">{t("languageBengali")}</option>
+        <option value="ta">{t("languageTamil")}</option>
+        <option disabled>{t("moreLanguagesComing")}</option>
       </select>
       <Icon name="chevronDown" size={16} className="language-select-chevron" />
     </label>

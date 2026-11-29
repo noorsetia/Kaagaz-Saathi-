@@ -1,3 +1,5 @@
+let activeSpeechId = 0;
+
 function findVoice(languageCode) {
   if (typeof window === "undefined" || !("speechSynthesis" in window)) return null;
 
@@ -15,9 +17,11 @@ function findVoice(languageCode) {
 function speakWithVoice(text, voice, languageCode, options = {}) {
   const utterance = new SpeechSynthesisUtterance(text);
   utterance.lang = languageCode;
-  utterance.rate = 0.85;
+  utterance.rate = options.rate ?? 0.85;
   utterance.pitch = 1;
   utterance.voice = voice;
+  utterance.onstart = options.onStart;
+  utterance.onboundary = options.onBoundary;
   utterance.onend = options.onEnd;
   utterance.onerror = options.onError;
   window.speechSynthesis.speak(utterance);
@@ -37,8 +41,14 @@ export function speak(text, languageCode = "hi-IN", options = {}) {
   const voice = findVoice(languageCode);
   if (!voice) return unavailable(options);
 
+  const speechId = ++activeSpeechId;
   window.speechSynthesis.cancel();
-  speakWithVoice(text, voice, languageCode, options);
+  speakWithVoice(text, voice, languageCode, {
+    ...options,
+    onEnd: (event) => {
+      if (speechId === activeSpeechId) options.onEnd?.(event);
+    },
+  });
   return { spoken: true, error: null };
 }
 
@@ -50,10 +60,29 @@ export function speakTwice(text, languageCode = "hi-IN", options = {}) {
   const voice = findVoice(languageCode);
   if (!voice) return unavailable(options);
 
+  const speechId = ++activeSpeechId;
   window.speechSynthesis.cancel();
   speakWithVoice(text, voice, languageCode, {
     onError: options.onError,
-    onEnd: () => speakWithVoice(text, voice, languageCode, options),
+    onStart: options.onStart,
+    onBoundary: options.onBoundary,
+    onEnd: () => {
+      if (speechId === activeSpeechId) {
+        speakWithVoice(text, voice, languageCode, {
+          ...options,
+          onEnd: (event) => {
+            if (speechId === activeSpeechId) options.onEnd?.(event);
+          },
+        });
+      }
+    },
   });
   return { spoken: true, error: null };
+}
+
+export function cancelSpeech() {
+  activeSpeechId += 1;
+  if (typeof window !== "undefined" && "speechSynthesis" in window) {
+    window.speechSynthesis.cancel();
+  }
 }

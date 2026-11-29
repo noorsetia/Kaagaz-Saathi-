@@ -47,7 +47,7 @@ test("a date without a deadline cue is not presented as a last date", () => {
 test("Panchayat procedures include localized, numbered office/document/timing steps", () => {
   for (const type of ["land", "mgnrega", "scheme", "certificate", "bank"]) {
     const stepsByLanguage = getProcedureStepsForAllLanguages(type);
-    for (const language of ["hi", "pa", "en"]) {
+    for (const language of ["hi", "pa", "en", "mr", "gu", "bn", "ta"]) {
       const { steps, note } = getProcedure(type, language);
       assert.equal(steps.length, 3, `${type}/${language}`);
       assert.ok(steps.every((step) => step.office && step.documents && step.timeline));
@@ -65,6 +65,7 @@ test("glossary adds a localized plain-language explanation after official terms"
 
 test("cases sort recognized deadlines before undated cases", () => {
   assert.ok(deadlineSortValue("०५/१२/२०२६") < deadlineSortValue("10/12/2026"));
+  assert.ok(deadlineSortValue("৫ ডিসেম্বর ২০২৬") < deadlineSortValue("૨૦/૧૨/૨૦૨૬"));
   const sorted = sortCasesByDeadline([
     { title: "Later", deadline: "10/12/2026" },
     { title: "No date", deadline: null },
@@ -87,7 +88,8 @@ test("the spoken pending-work intent is recognized", () => {
 
 test("reminder lead times accept localized digits and spoken options", () => {
   for (const [spoken, expected] of [
-    ["1", 1], ["३", 3], ["੭", 7], ["one day", 1], ["तीन दिन", 3], ["ਸੱਤ ਦਿਨ", 7],
+    ["1", 1], ["३", 3], ["੭", 7], ["ત્રણ દિવસ", 3], ["তিন দিন", 3],
+    ["ஏழு நாட்கள்", 7], ["one day", 1], ["तीन दिन", 3], ["ਸੱਤ ਦਿਨ", 7],
   ]) {
     assert.equal(parseReminderLeadDays(spoken), expected, spoken);
   }
@@ -121,26 +123,36 @@ test("in-memory reminders fire once when already due", () => {
   assert.equal(remindersFired, 1);
 });
 
-test("reply PDF embeds all three bundled Unicode fonts", async () => {
-  const fontNames = ["NotoSans", "NotoSansDevanagari", "NotoSansGurmukhi"];
+test("reply PDF embeds bundled Unicode fonts for all supported scripts", async () => {
+  const fontNames = [
+    "NotoSans",
+    "NotoSansDevanagari",
+    "NotoSansGurmukhi",
+    "NotoSansGujarati",
+    "NotoSansBengali",
+    "NotoSansTamil",
+  ];
   const fonts = Object.fromEntries(await Promise.all(fontNames.map(async (family) => {
     const file = {
       NotoSans: "NotoSans-Regular.ttf",
       NotoSansDevanagari: "NotoSansDevanagari-Regular.ttf",
       NotoSansGurmukhi: "NotoSansGurmukhi-Regular.ttf",
+      NotoSansGujarati: "NotoSansGujarati-Regular.ttf",
+      NotoSansBengali: "NotoSansBengali-Regular.ttf",
+      NotoSansTamil: "NotoSansTamil-Regular.ttf",
     }[family];
     const bytes = await readFile(new URL(`../../public/fonts/${file}`, import.meta.url));
     return [family, bytes.toString("base64")];
   })));
   const pdf = await createReplyFormPdf({
-    values: { name: "रीना ਸਿੰਘ", village: "ਪਿੰਡ ਨੂਰ", amount: "₹ 2,500" },
-    language: "hi",
+    values: { name: "રીના সিং்", village: "ரீனா સિંહ", amount: "₹ 2,500" },
+    language: "gu",
     labels: {
-      title: "जवाब का प्रारूप",
-      name: "नाम",
-      village: "गाँव",
-      amount: "रकम",
-      reviewNote: "जमा करने से पहले जाँचें।",
+      title: "જવાબ ફોર્મ",
+      name: "નામ",
+      village: "ગામ",
+      amount: "રકમ",
+      reviewNote: "જમા કરતાં પહેલાં તપાસો.",
     },
     fonts,
   });
@@ -149,13 +161,13 @@ test("reply PDF embeds all three bundled Unicode fonts", async () => {
   assert.ok(output.length > 10_000);
 
   const application = await createApplicationPdf({
-    values: { villagerName: "रीना ਸਿੰਘ", issue: "Jamabandi update" },
-    language: "en",
+    values: { villagerName: "রীনা தமிழ்", issue: "விண்ணப்ப விவரம்" },
+    language: "bn",
     labels: {
-      title: "Application draft",
-      name: "Villager name",
-      issue: "Issue",
-      reviewNote: "Confirm with the local office before submitting.",
+      title: "আবেদনের খসড়া",
+      name: "গ্রামবাসীর নাম",
+      issue: "সমস্যা",
+      reviewNote: "জমা দেওয়ার আগে স্থানীয় অফিসে যাচাই করুন।",
     },
     fonts,
   });

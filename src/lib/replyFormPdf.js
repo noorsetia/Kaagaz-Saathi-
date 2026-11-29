@@ -2,6 +2,9 @@ const fontFiles = {
   NotoSans: "NotoSans-Regular.ttf",
   NotoSansDevanagari: "NotoSansDevanagari-Regular.ttf",
   NotoSansGurmukhi: "NotoSansGurmukhi-Regular.ttf",
+  NotoSansGujarati: "NotoSansGujarati-Regular.ttf",
+  NotoSansBengali: "NotoSansBengali-Regular.ttf",
+  NotoSansTamil: "NotoSansTamil-Regular.ttf",
 };
 
 function toBase64(bytes) {
@@ -25,6 +28,9 @@ export async function loadReplyFormFonts(baseUrl = import.meta.env.BASE_URL) {
 function fontForRun(text, language) {
   if (/[\u0900-\u097f]/u.test(text)) return "NotoSansDevanagari";
   if (/[\u0a00-\u0a7f]/u.test(text)) return "NotoSansGurmukhi";
+  if (/[\u0a80-\u0aff]/u.test(text)) return "NotoSansGujarati";
+  if (/[\u0980-\u09ff]/u.test(text)) return "NotoSansBengali";
+  if (/[\u0b80-\u0bff]/u.test(text)) return "NotoSansTamil";
   return language === "hi"
     ? "NotoSansDevanagari"
     : language === "pa"
@@ -37,7 +43,9 @@ function addParagraph(doc, text, x, y, maxWidth, language, fontSize = 12) {
   const lineHeight = fontSize * 0.55 + 2;
   const topMargin = 20;
   const bottomMargin = doc.internal.pageSize.getHeight() - topMargin;
-  const runs = content.match(/[\u0900-\u097f]+|[\u0a00-\u0a7f]+|[^\u0900-\u097f\u0a00-\u0a7f]+/gu) ?? [];
+  const runs = content.match(
+    /[\u0900-\u097f]+|[\u0a00-\u0a7f]+|[\u0a80-\u0aff]+|[\u0980-\u09ff]+|[\u0b80-\u0bff]+|[^\u0900-\u097f\u0a00-\u0a7f\u0a80-\u0aff\u0980-\u09ff\u0b80-\u0bff]+/gu,
+  ) ?? [];
   let cursorX = x;
   let cursorY = y;
 

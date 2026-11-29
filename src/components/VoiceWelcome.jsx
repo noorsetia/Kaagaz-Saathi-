@@ -7,11 +7,13 @@ import { detectLanguage } from "../lib/detectLanguage.js";
 import { matchIntent } from "../lib/intent.js";
 import { speechLocales, strings } from "../i18n/strings.js";
 import Badge from "./ui/Badge.jsx";
+import Button from "./ui/Button.jsx";
 import Card from "./ui/Card.jsx";
 import Icon from "./ui/Icon.jsx";
 import WelcomeIllustration from "./WelcomeIllustration.jsx";
+import VoiceActivity from "./VoiceActivity.jsx";
 
-export default function VoiceWelcome({ go, speak, showVoiceUnavailable }) {
+export default function VoiceWelcome({ go, speak, showVoiceUnavailable, onDemo }) {
   const { language, setLanguage, t } = useLanguage();
   const recognition = useSpeechRecognition(speechLocales[language]);
   const [voiceState, setVoiceState] = useState("idle");
@@ -304,6 +306,15 @@ export default function VoiceWelcome({ go, speak, showVoiceUnavailable }) {
             label={voiceState === "listening" ? t("microphoneListening") : voiceState === "processing" ? t("processing") : t("microphone")}
             onClick={handleMicrophone}
             disabled={!supported}
+            audioLevel={recognition.audioLevel}
+            audioLevelAvailable={recognition.audioLevelAvailable}
+          />
+          <VoiceActivity
+            listening={recognition.listening}
+            level={recognition.audioLevel}
+            levelAvailable={recognition.audioLevelAvailable}
+            transcript={recognition.interimTranscript}
+            hint={t("voiceListeningHint")}
           />
           <div className="role-actions">
             <Card
@@ -329,6 +340,15 @@ export default function VoiceWelcome({ go, speak, showVoiceUnavailable }) {
               <Icon name="arrowRight" size={20} className="role-arrow" />
             </Card>
           </div>
+          <Button
+            variant="secondary"
+            className="sample-demo-button"
+            type="button"
+            icon="scan"
+            onClick={onDemo}
+          >
+            {t("demoButton")}
+          </Button>
           {!supported && <p className="voice-hint" role="status">{t("microphoneUnavailable")}</p>}
           {voiceFeedback && (
             <p className="voice-feedback" role="status">
