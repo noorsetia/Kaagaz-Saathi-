@@ -10,12 +10,6 @@ import { confirmHeardValue } from "../lib/confirm.js";
 import { explainOfficialTerms } from "../lib/glossary.js";
 import { fraudCheck } from "../lib/fraudCheck.js";
 import { matchIntent } from "../lib/intent.js";
-import { recognizeDocument } from "../lib/ocr.js";
-import {
-  createApplicationPdf,
-  createReplyFormPdf,
-  loadReplyFormFonts,
-} from "../lib/replyFormPdf.js";
 import { getProcedure, getProcedureStepsForAllLanguages } from "../lib/procedures.js";
 import {
   createIcsContent,
@@ -130,6 +124,7 @@ function Capture({ go, speak, language, t }) {
     setProgress(0);
 
     try {
+      const { recognizeDocument } = await import("../lib/ocr.js");
       const { text, confidence } = await recognizeDocument(image, {
         onProgress: (message) => {
           if (Number.isFinite(message.progress)) setProgress(message.progress);
@@ -584,6 +579,7 @@ function Form({ speak, language, t, showVoiceUnavailable }) {
     setPdfLoading(true);
     setFormError("");
     try {
+      const { createReplyFormPdf, loadReplyFormFonts } = await import("../lib/replyFormPdf.js");
       const fonts = await loadReplyFormFonts();
       const pdf = await createReplyFormPdf({
         values,
@@ -958,6 +954,7 @@ function ApplicationDraft({ language, speak, showVoiceUnavailable, t }) {
     setFormError("");
     setPdfLoading(true);
     try {
+      const { createApplicationPdf, loadReplyFormFonts } = await import("../lib/replyFormPdf.js");
       const fonts = await loadReplyFormFonts();
       const pdf = await createApplicationPdf({
         values: { villagerName: villagerName.trim(), issue: issue.trim() },
