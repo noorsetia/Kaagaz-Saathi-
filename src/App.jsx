@@ -1,28 +1,73 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Brand from "./components/Brand.jsx";
-import { useSpeech } from "./hooks/useSpeech.js";
-import { copy } from "./i18n/translations.js";
+import LanguageSelector from "./i18n/LanguageSelector.jsx";
+import { useLanguage } from "./i18n/LanguageContext.jsx";
+import { speechLocales } from "./i18n/strings.js";
+import { speak as browserSpeak, speakTwice as browserSpeakTwice } from "./lib/speak.js";
 import ScreenContent from "./screens/ScreenContent.jsx";
 
 const navigation = [
-  { screen: "Welcome", label: "होम", icon: "⌂" },
-  { screen: "Capture", label: "कागज़", icon: "▤" },
-  { screen: "Form", label: "फ़ॉर्म", icon: "✎" },
-  { screen: "Reminder", label: "याद रखें", icon: "♧" },
-  { screen: "PanchayatMode", label: "पंचायत", icon: "⌂" },
+  { screen: "Welcome", label: "home", icon: "⌂" },
+  { screen: "Capture", label: "capture", icon: "▤" },
+  { screen: "Form", label: "form", icon: "✎" },
+  { screen: "Reminder", label: "reminder", icon: "♧" },
+  { screen: "PanchayatMode", label: "panchayat", icon: "⌂" },
 ];
 
-export default function App() {
+function AppContent() {
   const [screen, setScreen] = useState("Welcome");
-  const [document, setDocument] = useState(null);
-  const [language, setLanguage] = useState("hi");
-  const { speak, listen, listening, speechRecognitionSupported } = useSpeech();
-  const t = copy[language];
+  const [selectedDocumentId, setSelectedDocumentId] = useState(null);
+  const [documentAnalysis, setDocumentAnalysis] = useState(null);
+  const [voiceUnavailable, setVoiceUnavailable] = useState(false);
+  const { language, t } = useLanguage();
+
+  useEffect(() => {
+    window.document.documentElement.lang = language;
+    window.document.title = t("pageTitle");
+  }, [language, t]);
 
   function go(nextScreen, nextDocument = null) {
     setScreen(nextScreen);
-    if (nextDocument) setDocument(nextDocument);
-    window.scrollTo({ top: 0, behavior: "smooth" });
+    if (nextDocument?.kind === "analysis") {
+      setDocumentAnalysis(nextDocument);
+      setSelectedDocumentId(null);
+    } else if (nextDocument) {
+      setSelectedDocumentId(nextDocument.id);
+      setDocumentAnalysis(null);
+    } else if (nextScreen !== "Result") {
+      setDocumentAnalysis(null);
+    }
+    window.scrollTo(0, 0);
+  }
+
+  function showVoiceUnavailable() {
+    setVoiceUnavailable(true);
+  }
+
+  function getSpeechLanguage(localeKey) {
+    const languageKey = localeKey.split("-")[0];
+    return speechLocales[languageKey] ? languageKey : language;
+  }
+
+  function speakWith(text, localeKey, options, speakFunction) {
+    const selectedLocale = getSpeechLanguage(localeKey);
+    const result = speakFunction(text, speechLocales[selectedLocale], {
+      ...options,
+      onUnavailable: () => {
+        showVoiceUnavailable();
+        options.onUnavailable?.();
+      },
+    });
+    if (result.spoken) setVoiceUnavailable(false);
+    return result;
+  }
+
+  function speak(text, localeKey = language, options = {}) {
+    return speakWith(text, localeKey, options, browserSpeak);
+  }
+
+  function speakTwice(text, localeKey = language, options = {}) {
+    return speakWith(text, localeKey, options, browserSpeakTwice);
   }
 
   return (
@@ -30,30 +75,77 @@ export default function App() {
       <header className="topbar">
         <Brand />
         <div className="topbar-actions">
-          <button className="language-toggle" onClick={() => setLanguage(language === "hi" ? "en" : "hi")} aria-label="भाषा बदलें">
-            <span>◉</span> {language === "hi" ? "हिंदी" : "English"} <span className="toggle-chevron">⌄</span>
+          <LanguageSelector />
+          <button className="profile-button" aria-label={t("profile")}>
+            {t("brandMark")}
           </button>
-          <button className="profile-button" aria-label="प्रोफ़ाइल">न</button>
         </div>
       </header>
       <div className="app-layout">
         <aside className="sidebar">
-          <p className="sidebar-label">आपका सहायक</p>
-          <nav aria-label="मुख्य नेविगेशन">
-            {navigation.map((item) => <button key={item.screen} className={`nav-item${screen === item.screen ? " active" : ""}`} onClick={() => go(item.screen)}><span className="nav-icon">{item.icon}</span><span>{item.label}</span>{screen === item.screen && <span className="nav-indicator" />}</button>)}
+          <p className="sidebar-label">{t("sidebarLabel")}</p>
+          <nav aria-label={t("navigationLabel")}>
+            {navigation.map((item) => (
+              <button
+                key={item.screen}
+                className={`nav-item${screen === item.screen ? " active" : ""}`}
+                onClick={() => go(item.screen)}
+              >
+                <span className="nav-icon" aria-hidden="true">{item.icon}</span>
+                <span>{t(item.label)}</span>
+                {screen === item.screen && <span className="nav-indicator" />}
+              </button>
+            ))}
           </nav>
-          <div className="sidebar-help"><span>💬</span><strong>मदद चाहिए?</strong><small>हमसे पूछें, हम साथ हैं।</small><button onClick={() => go("PanchayatMode")}>सहायता देखें →</button></div>
-          <div className="sidebar-footer">सरल भाषा · आपकी अपनी भाषा</div>
+          <div className="sidebar-help">
+            <span aria-hidden="true">💬</span>
+            <strong>{t("sidebarHelpTitle")}</strong>
+            <small>{t("sidebarHelpText")}</small>
+            <button onClick={() => go("PanchayatMode")}>{t("sidebarHelpAction")} →</button>
+          </div>
+          <div className="sidebar-footer">{t("sidebarFooter")}</div>
         </aside>
         <main className="main-content">
-          <div className="greeting-bar"><span className="greeting-dot" /> {t.greeting}<span className="greeting-divider">·</span><span>{t.subtitle}</span></div>
-          <ScreenContent screen={screen} go={go} t={t} speak={speak} listen={listen} listening={listening} speechRecognitionSupported={speechRecognitionSupported} document={document} />
-          <footer className="page-footer"><Brand compact /><span>सरकारी जानकारी समझने का आसान तरीका</span></footer>
+          <div className="greeting-bar">
+            <span className="greeting-dot" aria-hidden="true" />
+            {t("greeting")}
+            <span className="greeting-divider" aria-hidden="true">·</span>
+            <span>{t("subtitle")}</span>
+          </div>
+          <ScreenContent
+            screen={screen}
+            go={go}
+            t={t}
+            language={language}
+            speak={speak}
+            speakTwice={speakTwice}
+            showVoiceUnavailable={showVoiceUnavailable}
+            document={selectedDocumentId}
+            analysis={documentAnalysis}
+          />
+          {voiceUnavailable && <p className="speech-feedback" role="status">{t("voiceUnavailable")}</p>}
+          <footer className="page-footer">
+            <Brand compact />
+            <span>{t("footerText")}</span>
+          </footer>
         </main>
       </div>
-      <nav className="mobile-nav" aria-label="मोबाइल नेविगेशन">
-        {navigation.map((item) => <button key={item.screen} className={screen === item.screen ? "active" : ""} onClick={() => go(item.screen)}><span>{item.icon}</span><small>{item.label}</small></button>)}
+      <nav className="mobile-nav" aria-label={t("mobileNavigationLabel")}>
+        {navigation.map((item) => (
+          <button
+            key={item.screen}
+            className={screen === item.screen ? "active" : ""}
+            onClick={() => go(item.screen)}
+          >
+            <span aria-hidden="true">{item.icon}</span>
+            <small>{t(item.label)}</small>
+          </button>
+        ))}
       </nav>
     </div>
   );
+}
+
+export default function App() {
+  return <AppContent />;
 }
