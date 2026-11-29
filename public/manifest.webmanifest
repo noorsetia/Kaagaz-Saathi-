@@ -1,0 +1,27 @@
+{
+  "id": "/",
+  "name": "कागज़ साथी — आपका अपना सहायक",
+  "short_name": "कागज़ साथी",
+  "description": "भारत के सरकारी कागज़ आसान भाषा में समझने के लिए आवाज़ वाला सहायक।",
+  "lang": "hi-IN",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait-primary",
+  "background_color": "#f7f6f1",
+  "theme_color": "#f7f6f1",
+  "icons": [
+    {
+      "src": "/icons/icon-192.svg",
+      "sizes": "192x192",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    },
+    {
+      "src": "/icons/icon-512.svg",
+      "sizes": "512x512",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

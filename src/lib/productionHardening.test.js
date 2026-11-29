@@ -129,3 +129,16 @@ describe("Hindi and Punjabi UI copy", () => {
     }
   });
 });
+
+describe("install and accessible summary copy", () => {
+  it("provides translated text for every supported language", () => {
+    for (const language of Object.keys(speechLocales)) {
+      for (const key of ["installApp", "installSuccess", "installError", "screenReaderSummary"]) {
+        expect(strings[language][key]).toBeTruthy();
+        if (language !== "en") {
+          expect(strings[language][key].replace(/\.ics\b/gu, "")).not.toMatch(/[A-Za-z]/u);
+        }
+      }
+    }
+  });
+});

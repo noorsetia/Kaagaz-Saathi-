@@ -350,6 +350,13 @@ function AnalysisResult({ analysis, catalogDocument, go, language, speak, speakT
         t={t}
       />
       <section className="analysis-summary">
+        <p className="visually-hidden" role="status" aria-live="polite" aria-atomic="true">
+          {t("screenReaderSummary")}. {t(signalKey)}. {summaryHeading}. {t("summaryAction")}:{" "}
+          {explainOfficialTerms(t(summary.actionKey), language)}.
+          {localizedAmounts.length > 0 && <> {t("amountsHeading")}: {localizedAmounts.join(", ")}.</>}
+          {" "}
+          {t("summaryDeadline")}: {localizedDates.length ? localizedDates.join(", ") : t("noDateFound")}.
+        </p>
         <div className="analysis-action-summary">
           <h2>{t("summaryAction")}</h2>
           <p>{explainOfficialTerms(t(summary.actionKey), language)}</p>
@@ -1515,54 +1522,47 @@ function PanchayatMode({ go, speak, language, t, action, showVoiceUnavailable, s
   );
 }
 
-export default function ScreenContent({
-  screen,
-  go,
-  t,
-  language,
-  speak,
-  speakTwice,
-  showVoiceUnavailable,
-  showToast,
-  onDemo,
-  demoStage,
-  document: documentId,
-  analysis,
-  panchayatAction,
-}) {
-  switch (screen) {
-    case "Capture":
-      return <Capture go={go} speak={speak} language={language} t={t} demoStage={demoStage} />;
-    case "Result":
-      return (
-        <Result
-          go={go}
-          documentId={documentId}
-          analysis={analysis}
-          language={language}
-          speak={speak}
-          speakTwice={speakTwice}
-          t={t}
-          showToast={showToast}
-        />
-      );
-    case "Form":
-      return <Form speak={speak} language={language} t={t} showVoiceUnavailable={showVoiceUnavailable} showToast={showToast} />;
-    case "Reminder":
-      return <Reminder speak={speak} language={language} t={t} showVoiceUnavailable={showVoiceUnavailable} showToast={showToast} />;
-    case "PanchayatMode":
-      return (
-        <PanchayatMode
-          go={go}
-          speak={speak}
-          language={language}
-          t={t}
-          action={panchayatAction}
-          showVoiceUnavailable={showVoiceUnavailable}
-          showToast={showToast}
-        />
-      );
-    default:
-      return <Welcome go={go} t={t} speak={speak} showVoiceUnavailable={showVoiceUnavailable} onDemo={onDemo} />;
-  }
+export function WelcomeScreen({ go, t, speak, showVoiceUnavailable, onDemo }) {
+  return <Welcome go={go} t={t} speak={speak} showVoiceUnavailable={showVoiceUnavailable} onDemo={onDemo} />;
+}
+
+export function CaptureScreen({ go, speak, language, t, demoStage }) {
+  return <Capture go={go} speak={speak} language={language} t={t} demoStage={demoStage} />;
+}
+
+export function ResultScreen({ go, document: documentId, analysis, language, speak, speakTwice, t, showToast }) {
+  return (
+    <Result
+      go={go}
+      documentId={documentId}
+      analysis={analysis}
+      language={language}
+      speak={speak}
+      speakTwice={speakTwice}
+      t={t}
+      showToast={showToast}
+    />
+  );
+}
+
+export function FormScreen({ speak, language, t, showVoiceUnavailable, showToast }) {
+  return <Form speak={speak} language={language} t={t} showVoiceUnavailable={showVoiceUnavailable} showToast={showToast} />;
+}
+
+export function ReminderScreen({ speak, language, t, showVoiceUnavailable, showToast }) {
+  return <Reminder speak={speak} language={language} t={t} showVoiceUnavailable={showVoiceUnavailable} showToast={showToast} />;
+}
+
+export function PanchayatModeScreen({ go, speak, language, t, panchayatAction, showVoiceUnavailable, showToast }) {
+  return (
+    <PanchayatMode
+      go={go}
+      speak={speak}
+      language={language}
+      t={t}
+      action={panchayatAction}
+      showVoiceUnavailable={showVoiceUnavailable}
+      showToast={showToast}
+    />
+  );
 }

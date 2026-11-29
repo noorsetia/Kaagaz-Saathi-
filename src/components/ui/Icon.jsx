@@ -110,6 +110,12 @@ const iconPaths = {
       <path d="M16 8V5a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h2" />
     </>
   ),
+  install: (
+    <>
+      <path d="M12 3v12m-5-5 5 5 5-5" />
+      <path d="M5 17v3h14v-3" />
+    </>
+  ),
   share: (
     <>
       <circle cx="18" cy="5" r="3" />

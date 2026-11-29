@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import Brand from "./components/Brand.jsx";
 import Button from "./components/ui/Button.jsx";
 import Icon from "./components/ui/Icon.jsx";
@@ -13,7 +13,6 @@ import { speechLocales } from "./i18n/strings.js";
 import { cancelSpeech, speak as browserSpeak, speakTwice as browserSpeakTwice } from "./lib/speak.js";
 import { fraudCheck } from "./lib/fraudCheck.js";
 import { summarize } from "./lib/summarize.js";
-import ScreenContent from "./screens/ScreenContent.jsx";
 
 const navigation = [
   { screen: "Welcome", label: "home", icon: "home" },
@@ -22,6 +21,30 @@ const navigation = [
   { screen: "Reminder", label: "reminder", icon: "calendar" },
   { screen: "PanchayatMode", label: "panchayat", icon: "village" },
 ];
+
+function screenLoader(exportName) {
+  return () => import("./screens/ScreenContent.jsx")
+    .then((module) => ({ default: module[exportName] }));
+}
+
+const screenLoaders = {
+  Welcome: screenLoader("WelcomeScreen"),
+  Capture: screenLoader("CaptureScreen"),
+  Result: screenLoader("ResultScreen"),
+  Form: screenLoader("FormScreen"),
+  Reminder: screenLoader("ReminderScreen"),
+  PanchayatMode: screenLoader("PanchayatModeScreen"),
+};
+const screenComponents = Object.fromEntries(
+  Object.entries(screenLoaders).map(([name, load]) => [name, lazy(load)]),
+);
+const nextScreenByScreen = {
+  Welcome: "Capture",
+  Capture: "Result",
+  Result: "Form",
+  Form: "Reminder",
+  Reminder: "PanchayatMode",
+};
 
 function AppContent() {
   const [screen, setScreen] = useState("Welcome");
@@ -35,6 +58,7 @@ function AppContent() {
   const [toast, setToast] = useState(null);
   const [demoStage, setDemoStage] = useState(null);
   const [offline, setOffline] = useState(() => !navigator.onLine);
+  const [installPrompt, setInstallPrompt] = useState(null);
   const { language, t } = useLanguage();
   const speechIdRef = useRef(0);
   const demoRunRef = useRef({ active: false, id: 0 });
@@ -57,6 +81,31 @@ function AppContent() {
       window.removeEventListener("offline", updateNetworkState);
     };
   }, []);
+
+  useEffect(() => {
+    const handleInstallPrompt = (event) => {
+      event.preventDefault();
+      setInstallPrompt(event);
+    };
+    const handleInstalled = () => setInstallPrompt(null);
+    window.addEventListener("beforeinstallprompt", handleInstallPrompt);
+    window.addEventListener("appinstalled", handleInstalled);
+    return () => {
+      window.removeEventListener("beforeinstallprompt", handleInstallPrompt);
+      window.removeEventListener("appinstalled", handleInstalled);
+    };
+  }, []);
+
+  useEffect(() => {
+    const nextScreen = nextScreenByScreen[screen];
+    if (!nextScreen) return undefined;
+    const timeoutId = window.setTimeout(() => {
+      screenLoaders[nextScreen]().catch((error) => {
+        console.error(`Could not preload the ${nextScreen} screen`, error);
+      });
+    }, 1400);
+    return () => window.clearTimeout(timeoutId);
+  }, [screen]);
 
   function showToast(messageKey, kind = "success") {
     window.clearTimeout(toastTimerRef.current);
@@ -109,6 +158,20 @@ function AppContent() {
 
   function showVoiceUnavailable() {
     setVoiceUnavailable(true);
+  }
+
+  async function installApp() {
+    if (!installPrompt) return;
+    const promptEvent = installPrompt;
+    setInstallPrompt(null);
+    try {
+      await promptEvent.prompt();
+      const { outcome } = await promptEvent.userChoice;
+      if (outcome === "accepted") showToast("installSuccess");
+    } catch (error) {
+      console.error("App installation prompt failed", error);
+      showToast("installError", "error");
+    }
   }
 
   function getSpeechLanguage(localeKey) {
@@ -237,6 +300,7 @@ function AppContent() {
     Reminder: 4,
     PanchayatMode: 3,
   };
+  const ActiveScreen = screenComponents[screen] ?? screenComponents.Welcome;
 
   return (
     <div
@@ -248,6 +312,17 @@ function AppContent() {
         <Brand />
         <div className="topbar-actions">
           <LanguageSelector />
+          {installPrompt && (
+            <Button
+              variant="secondary"
+              size="utility"
+              className="install-app-button"
+              icon="install"
+              onClick={installApp}
+            >
+              {t("installApp")}
+            </Button>
+          )}
           <div className="text-size-controls" role="group" aria-label={t("textSizeControls")}>
             <Button
               variant="secondary"
@@ -291,6 +366,7 @@ function AppContent() {
                 key={item.screen}
                 className={`nav-item${screen === item.screen ? " active" : ""}`}
                 onClick={() => go(item.screen)}
+                aria-current={screen === item.screen ? "page" : undefined}
               >
                 <span className="nav-icon"><Icon name={item.icon} size={20} /></span>
                 <span>{t(item.label)}</span>
@@ -325,21 +401,22 @@ function AppContent() {
             />
           )}
           <div className="screen-transition" key={screen}>
-            <ScreenContent
-              screen={screen}
-              go={go}
-              t={t}
-              language={language}
-              speak={speak}
-              speakTwice={speakTwice}
-              showVoiceUnavailable={showVoiceUnavailable}
-              showToast={showToast}
-              onDemo={startSampleDemo}
-              demoStage={demoStage}
-              document={selectedDocumentId}
-              analysis={documentAnalysis}
-              panchayatAction={panchayatAction}
-            />
+            <Suspense fallback={<p className="route-loading" role="status" aria-live="polite">{t("screenLoading")}</p>}>
+              <ActiveScreen
+                go={go}
+                t={t}
+                language={language}
+                speak={speak}
+                speakTwice={speakTwice}
+                showVoiceUnavailable={showVoiceUnavailable}
+                showToast={showToast}
+                onDemo={startSampleDemo}
+                demoStage={demoStage}
+                document={selectedDocumentId}
+                analysis={documentAnalysis}
+                panchayatAction={panchayatAction}
+              />
+            </Suspense>
           </div>
           {voiceUnavailable && <p className="speech-feedback" role="status">{t("voiceUnavailable")}</p>}
           <footer className="page-footer">
@@ -370,6 +447,7 @@ function AppContent() {
             key={item.screen}
             className={screen === item.screen ? "active" : ""}
             onClick={() => go(item.screen)}
+            aria-current={screen === item.screen ? "page" : undefined}
           >
             <Icon name={item.icon} size={22} />
             <small>{t(item.label)}</small>

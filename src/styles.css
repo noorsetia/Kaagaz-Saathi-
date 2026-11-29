@@ -108,6 +108,7 @@ button:focus-visible, input:focus-visible, select:focus-visible, a:focus-visible
 }
 .brand-name { font-size: 17px; line-height: 1.2; font-weight: 700; }
 .topbar-actions { display: flex; align-items: center; gap: 9px; }
+.button.ui-button.install-app-button { min-height: 56px; padding-inline: 10px; }
 .language-select {
   min-height: 42px;
   display: inline-flex;
@@ -1728,7 +1729,7 @@ button:not(:disabled):active {
   transform: scale(.97);
 }
 
-.sample-demo-button {
+.button.ui-button.sample-demo-button {
   width: 100%;
   min-height: 60px;
   margin-top: 12px;
@@ -2040,6 +2041,9 @@ button:not(:disabled):active {
 }
 
 @media (max-width: 480px) {
+  .topbar { height: auto; min-height: 64px; flex-wrap: wrap; gap: 8px; padding-block: 8px; }
+  .topbar-actions { min-width: 0; max-width: 100%; flex-wrap: wrap; justify-content: flex-end; gap: 6px; }
+  .install-app-button { white-space: normal; }
   .journey-stepper { margin: 0 0 16px; padding: 10px 5px; }
   .ui-stepper { gap: 1px; }
   .ui-step { font-size: 12px; }
@@ -2051,6 +2055,18 @@ button:not(:disabled):active {
   .summary-metrics { grid-template-columns: 1fr; }
   .analysis-listen-controls { display: grid; grid-template-columns: 1fr 1fr; }
   .analysis-listen-controls .button { padding-inline: 9px; }
+}
+
+.route-loading {
+  min-height: 140px;
+  margin: 0;
+  padding: 24px;
+  display: grid;
+  place-items: center;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-card);
+  background: var(--color-surface);
+  color: var(--color-ink);
 }
 
 @media (prefers-reduced-motion: reduce) {
