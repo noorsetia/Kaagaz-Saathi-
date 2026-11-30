@@ -52,6 +52,12 @@ function AppContent() {
   const [highContrast, setHighContrast] = useState(false);
   const [selectedDocumentId, setSelectedDocumentId] = useState(null);
   const [documentAnalysis, setDocumentAnalysis] = useState(null);
+  const [userRole, setUserRole] = useState(null);
+  const [captureFlow, setCaptureFlow] = useState({
+    saveAsCase: false,
+    initialImage: null,
+    initialSampleFile: null,
+  });
   const [panchayatAction, setPanchayatAction] = useState(null);
   const [voiceUnavailable, setVoiceUnavailable] = useState(false);
   const [activeSpeech, setActiveSpeech] = useState(null);
@@ -126,8 +132,16 @@ function AppContent() {
     stopSpeaking();
   }
 
-  function go(nextScreen, nextDocument = null, { keepDemo = false } = {}) {
+  function go(nextScreen, nextDocument = null, {
+    keepDemo = false,
+    saveAsCase = false,
+    initialImage = null,
+    initialSampleFile = null,
+  } = {}) {
     if (demoRunRef.current.active && !keepDemo) cancelDemo();
+    setCaptureFlow(nextScreen === "Capture"
+      ? { saveAsCase, initialImage, initialSampleFile }
+      : { saveAsCase: false, initialImage: null, initialSampleFile: null });
     if (
       documentAnalysis?.imageUrl
       && documentAnalysis.imageUrl !== nextDocument?.imageUrl
@@ -298,13 +312,13 @@ function AppContent() {
     Result: 2,
     Form: 3,
     Reminder: 4,
-    PanchayatMode: 3,
   };
   const ActiveScreen = screenComponents[screen] ?? screenComponents.Welcome;
 
   return (
     <div
       className="app-shell"
+      data-screen={screen}
       data-text-scale={textScale}
       data-contrast={highContrast ? "high" : "normal"}
     >
@@ -392,7 +406,7 @@ function AppContent() {
             <span>{t("subtitle")}</span>
           </div>
           {offline && <div className="offline-banner" role="status">{t("offlineBanner")}</div>}
-          {screen !== "Welcome" && (
+          {screen !== "Welcome" && screen !== "PanchayatMode" && (
             <Stepper
               className="journey-stepper"
               steps={t("journeySteps")}
@@ -415,6 +429,11 @@ function AppContent() {
                 document={selectedDocumentId}
                 analysis={documentAnalysis}
                 panchayatAction={panchayatAction}
+                onRoleSelect={setUserRole}
+                userRole={userRole}
+                saveAsCaseFlow={captureFlow.saveAsCase}
+                initialImage={captureFlow.initialImage}
+                initialSampleFile={captureFlow.initialSampleFile}
               />
             </Suspense>
           </div>
@@ -428,6 +447,7 @@ function AppContent() {
       <SpeakingIndicator
         text={activeSpeech?.text}
         characterIndex={activeSpeech?.characterIndex}
+        aboveActionBar={screen === "Result"}
         stopLabel={t("stopSpeaking")}
         speakingLabel={t("speakingNow")}
         onStop={stopSpeaking}

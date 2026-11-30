@@ -36,10 +36,34 @@ const rules = [
   },
 ];
 
+const reasonSeverity = [
+  "fraudReasonCredentials",
+  "fraudReasonLand",
+  "fraudReasonThreat",
+  "fraudReasonPersonalPayment",
+  "fraudReasonFee",
+  "fraudReasonSignature",
+  "fraudReasonUrgency",
+];
+const reasonSeverityRank = new Map(reasonSeverity.map((reason, index) => [reason, index]));
+
+export function orderFraudReasons(reasons) {
+  return reasons
+    .map((reason, index) => ({
+      reason,
+      index,
+      rank: reasonSeverityRank.get(reason) ?? Number.MAX_SAFE_INTEGER,
+    }))
+    .sort((left, right) => left.rank - right.rank || left.index - right.index)
+    .map(({ reason }) => reason);
+}
+
 export function fraudCheck(text = "") {
-  const reasons = rules
-    .filter(({ pattern }) => pattern.test(text))
-    .map(({ key }) => key);
+  const reasons = orderFraudReasons(
+    rules
+      .filter(({ pattern }) => pattern.test(text))
+      .map(({ key }) => key),
+  );
   const level = rules.some(({ key, red }) => red && reasons.includes(key))
     ? "red"
     : reasons.length > 0

@@ -5,12 +5,13 @@ import { usePanchayatCases } from "../contexts/PanchayatCasesContext.jsx";
 import { supportsSpeechRecognition, useSpeechRecognition } from "../hooks/useSpeechRecognition.js";
 import { speechLocales } from "../i18n/strings.js";
 import { answerFollowUp } from "../lib/answers.js";
-import { sortCasesByDeadline } from "../lib/cases.js";
+import { createDemoCases, createManualCase, sortCasesByDeadline } from "../lib/cases.js";
 import { confirmHeardValue } from "../lib/confirm.js";
 import { explainOfficialTerms } from "../lib/glossary.js";
-import { fraudCheck } from "../lib/fraudCheck.js";
+import { fraudCheck, orderFraudReasons } from "../lib/fraudCheck.js";
 import { formatAmount, formatDate, getDaysUntilDate } from "../lib/formatValues.js";
 import { matchIntent } from "../lib/intent.js";
+import { joinSentences } from "../lib/sentences.js";
 import { getProcedure, getProcedureStepsForAllLanguages } from "../lib/procedures.js";
 import {
   createIcsContent,
@@ -45,10 +46,16 @@ function PageHeading({ eyebrow, title, description, onSpeak, t }) {
   );
 }
 
-function Welcome({ go, t, speak, showVoiceUnavailable, onDemo }) {
+function Welcome({ go, t, speak, showVoiceUnavailable, onDemo, onRoleSelect }) {
   return (
     <>
-      <VoiceWelcome go={go} speak={speak} showVoiceUnavailable={showVoiceUnavailable} onDemo={onDemo} />
+      <VoiceWelcome
+        go={go}
+        speak={speak}
+        showVoiceUnavailable={showVoiceUnavailable}
+        onDemo={onDemo}
+        onRoleSelect={onRoleSelect}
+      />
       <section className="task-section">
         <div className="section-heading">
           <div><p className="eyebrow">{t("tasksEyebrow")}</p><h2>{t("taskPrompt")}</h2></div>
@@ -82,13 +89,23 @@ function TaskCard({ icon, title, detail, color, onClick }) {
   );
 }
 
-function Capture({ go, speak, language, t, demoStage }) {
+function Capture({
+  go,
+  speak,
+  language,
+  t,
+  demoStage,
+  saveAsCaseFlow = false,
+  initialImage = null,
+  initialSampleFile = null,
+}) {
   const [query, setQuery] = useState("");
   const [voiceError, setVoiceError] = useState(null);
   const [captureError, setCaptureError] = useState(null);
   const [reading, setReading] = useState(false);
   const [progress, setProgress] = useState(0);
   const handledTranscript = useRef("");
+  const initialCaptureStarted = useRef(false);
   const recognition = useSpeechRecognition(speechLocales[language]);
   const speechRecognitionSupported = supportsSpeechRecognition();
   const documents = t("documents");
@@ -122,6 +139,7 @@ function Capture({ go, speak, language, t, demoStage }) {
       imageUrl,
       fraud: fraudCheck(text),
       summary: summarize(text),
+      saveAsCase: saveAsCaseFlow,
     });
   }
 
@@ -171,6 +189,17 @@ function Capture({ go, speak, language, t, demoStage }) {
     }
   }
 
+  useEffect(() => {
+    if (initialCaptureStarted.current) return;
+    if (initialImage) {
+      initialCaptureStarted.current = true;
+      void processImage(initialImage);
+    } else if (initialSampleFile) {
+      initialCaptureStarted.current = true;
+      void processSample(initialSampleFile);
+    }
+  }, [initialImage, initialSampleFile]);
+
   return (
     <>
       <PageHeading
@@ -185,7 +214,8 @@ function Capture({ go, speak, language, t, demoStage }) {
         progress={demoStage === "demoScanStage" ? 0.72 : progress}
         onCapture={processImage}
         onSelectSample={processSample}
-        demoMode={demoStage === "demoScanStage"}
+        demoMode={demoStage === "demoScanStage" || Boolean(initialSampleFile)}
+        cameraEnabled={!initialImage && !initialSampleFile}
         t={t}
       />
       {captureError && <p className="capture-error" role="alert">{t(captureError)}</p>}
@@ -226,12 +256,15 @@ function Capture({ go, speak, language, t, demoStage }) {
   );
 }
 
-function AnalysisResult({ analysis, catalogDocument, go, language, speak, speakTwice, t, showToast }) {
+function AnalysisResult({ analysis, catalogDocument, go, language, userRole, speak, speakTwice, t, showToast }) {
   const { addCase } = usePanchayatCases();
   const [caseSaved, setCaseSaved] = useState(false);
   const [slowSpeech, setSlowSpeech] = useState(false);
   const { fraud, summary } = analysis;
-  const reasons = fraud.reasons.map((key) => explainOfficialTerms(t(key), language));
+  const reasonKeys = orderFraudReasons(fraud.reasons);
+  const reasons = reasonKeys.map((key) => explainOfficialTerms(t(key), language));
+  const spokenReasons = reasons.slice(0, 3);
+  const canSaveAsCase = userRole === "sarpanch" || analysis.saveAsCase === true;
   const localizedAmounts = summary.amounts.map((amount) =>
     formatAmount(amount, language, t("currencyRupees")));
   const localizedDates = summary.dates.map((date) =>
@@ -240,6 +273,13 @@ function AnalysisResult({ analysis, catalogDocument, go, language, speak, speakT
   const signalKey = `fraudLevel${fraud.level[0].toUpperCase()}${fraud.level.slice(1)}`;
   const summaryHeading = analysis.displayTitle ?? t(summary.whatKey);
   const explainedSummaryHeading = explainOfficialTerms(summaryHeading, language);
+  const screenReaderSummary = joinSentences([
+    `${t("screenReaderSummary")}: ${t(signalKey)}`,
+    summaryHeading,
+    `${t("summaryAction")}: ${explainOfficialTerms(t(summary.actionKey), language)}`,
+    localizedAmounts.length ? `${t("amountsHeading")}: ${localizedAmounts.join(", ")}` : "",
+    `${t("summaryDeadline")}: ${localizedDates.length ? localizedDates.join(", ") : t("noDateFound")}`,
+  ], t("sentenceSeparator"));
   const daysUntilDeadline = getDaysUntilDate(summary.deadline);
   const localizedDayCount = new Intl.NumberFormat(language === "pa" ? "pa-IN" : `${language}-IN`)
     .format(Math.abs(daysUntilDeadline ?? 0));
@@ -259,6 +299,7 @@ function AnalysisResult({ analysis, catalogDocument, go, language, speak, speakT
             : t("countdownDaysOverdue").replace("{count}", localizedDayCount);
 
   function saveAsCase() {
+    if (caseSaved) return;
     addCase({
       title: t(summary.whatKey),
       titleKey: summary.whatKey,
@@ -268,7 +309,8 @@ function AnalysisResult({ analysis, catalogDocument, go, language, speak, speakT
       procedureSteps: getProcedureStepsForAllLanguages(summary.letterType),
     });
     setCaseSaved(true);
-    showToast("toastSaved");
+    showToast("caseSaved");
+    go("PanchayatMode");
   }
 
   function speakValues(index = 0, rate = slowSpeech ? 0.68 : 0.85) {
@@ -280,13 +322,21 @@ function AnalysisResult({ analysis, catalogDocument, go, language, speak, speakT
   }
 
   function readAnalysis(rate = slowSpeech ? 0.68 : 0.85) {
-    const safetyText = fraud.level === "green"
-      ? t("fraudGreen")
-      : `${t("fraudCaution")} ${reasons.join(". ")}`;
-    speak(explainOfficialTerms(
-      `${t(signalKey)}. ${safetyText} ${explainedSummaryHeading}. ${explainOfficialTerms(t(summary.actionKey), language)}`,
-      language,
-    ), language, { rate, onEnd: () => speakValues(0, rate) });
+    const verdictAndReasons = fraud.level === "green"
+      ? [t(signalKey), t("fraudGreen")]
+      : [
+        t(signalKey),
+        t("fraudCaution"),
+        ...spokenReasons,
+        t("seeFullListOnScreen"),
+      ];
+    const spokenSummaryAction = explainOfficialTerms(t(summary.actionKey), language);
+    const analysisText = joinSentences([
+      ...verdictAndReasons,
+      explainedSummaryHeading,
+      spokenSummaryAction,
+    ], t("sentenceSeparator"));
+    speak(analysisText, language, { rate, onEnd: () => speakValues(0, rate) });
   }
 
   useEffect(() => {
@@ -351,11 +401,7 @@ function AnalysisResult({ analysis, catalogDocument, go, language, speak, speakT
       />
       <section className="analysis-summary">
         <p className="visually-hidden" role="status" aria-live="polite" aria-atomic="true">
-          {t("screenReaderSummary")}. {t(signalKey)}. {summaryHeading}. {t("summaryAction")}:{" "}
-          {explainOfficialTerms(t(summary.actionKey), language)}.
-          {localizedAmounts.length > 0 && <> {t("amountsHeading")}: {localizedAmounts.join(", ")}.</>}
-          {" "}
-          {t("summaryDeadline")}: {localizedDates.length ? localizedDates.join(", ") : t("noDateFound")}.
+          {screenReaderSummary}
         </p>
         <div className="analysis-action-summary">
           <h2>{t("summaryAction")}</h2>
@@ -412,7 +458,10 @@ function AnalysisResult({ analysis, catalogDocument, go, language, speak, speakT
             <span className="big-emoji" aria-hidden="true">{catalogDocument.icon}</span>
             <div><h2>{t("resultWhat")}</h2></div>
           </div>
-          <p>{explainOfficialTerms(catalogDocument.description, language)}{t("sentenceSeparator")}{t("resultDescription")}</p>
+          <p>{joinSentences([
+            explainOfficialTerms(catalogDocument.description, language),
+            t("resultDescription"),
+          ], t("sentenceSeparator"))}</p>
           <h3>{t("resultStepsTitle")}</h3>
           <ul className="check-list">
             {t("resultStepNumbers").map((number, index) => (
@@ -429,16 +478,22 @@ function AnalysisResult({ analysis, catalogDocument, go, language, speak, speakT
 
       {!hasAiApiKey && <p className="ai-note">{t("aiKeyNotSet")}</p>}
 
-      <div className="result-action-bar" role="group" aria-label={t("resultActions")}>
+      <div
+        className={`result-action-bar${canSaveAsCase ? " has-case-save" : ""}`}
+        role="group"
+        aria-label={t("resultActions")}
+      >
         <button type="button" onClick={() => go("Form")}>
           <Icon name="reply" size={19} /><span>{t("actionReplyForm")}</span>
         </button>
         <button type="button" onClick={() => go("Reminder")}>
           <Icon name="calendar" size={19} /><span>{t("actionRemind")}</span>
         </button>
-        <button type="button" onClick={saveAsCase} disabled={caseSaved}>
-          <Icon name="village" size={19} /><span>{caseSaved ? t("caseSaved") : t("actionSavePanchayat")}</span>
-        </button>
+        {canSaveAsCase && (
+          <button type="button" onClick={saveAsCase} disabled={caseSaved}>
+            <Icon name="village" size={19} /><span>{caseSaved ? t("caseSaved") : t("saveAsCase")}</span>
+          </button>
+        )}
         <a
           href={`https://wa.me/?text=${encodeURIComponent([
             explainedSummaryHeading,
@@ -553,7 +608,7 @@ function FollowUpQuestions({ analysis, language, speak, t }) {
   );
 }
 
-function Result({ go, documentId, analysis, language, speak, speakTwice, t, showToast }) {
+function Result({ go, documentId, analysis, language, userRole, speak, speakTwice, t, showToast }) {
   const doc = t("documents").find((item) => item.id === documentId) ?? t("documents")[0];
   const documentText = `${doc.title}\n${doc.description}`;
   const displayedAnalysis = analysis ?? {
@@ -572,6 +627,7 @@ function Result({ go, documentId, analysis, language, speak, speakTwice, t, show
       catalogDocument={analysis ? null : doc}
       go={go}
       language={language}
+      userRole={userRole}
       speak={speak}
       speakTwice={speakTwice}
       t={t}
@@ -1230,7 +1286,15 @@ function Reminder({ speak, language, t, showVoiceUnavailable, showToast }) {
   );
 }
 
-function ApplicationDraft({ language, speak, showVoiceUnavailable, showToast, t }) {
+function ApplicationDraft({
+  language,
+  speak,
+  showVoiceUnavailable,
+  showToast,
+  t,
+  initialIssue = "",
+  prefillToken = 0,
+}) {
   const [villagerName, setVillagerName] = useState("");
   const [issue, setIssue] = useState("");
   const [activeField, setActiveField] = useState(null);
@@ -1240,6 +1304,12 @@ function ApplicationDraft({ language, speak, showVoiceUnavailable, showToast, t 
   const recognition = useSpeechRecognition(speechLocales[language]);
   const speechRecognitionSupported = supportsSpeechRecognition();
   const handledTranscript = useRef("");
+
+  useEffect(() => {
+    if (!prefillToken) return;
+    setIssue(initialIssue);
+    setFormError("");
+  }, [initialIssue, prefillToken]);
 
   useEffect(() => {
     if (!recognition.transcript || recognition.transcript === handledTranscript.current) return;
@@ -1357,7 +1427,20 @@ function ApplicationDraft({ language, speak, showVoiceUnavailable, showToast, t 
 function PanchayatMode({ go, speak, language, t, action, showVoiceUnavailable, showToast }) {
   const services = t("panchayatServices");
   const documents = t("documents");
-  const { cases, setCaseStatus, setProcedureStep } = usePanchayatCases();
+  const { cases, addCase, removeCase, setCaseStatus, setProcedureStep } = usePanchayatCases();
+  const [manualTitle, setManualTitle] = useState("");
+  const [manualType, setManualType] = useState("");
+  const [manualDeadline, setManualDeadline] = useState("");
+  const [manualNotes, setManualNotes] = useState("");
+  const [manualError, setManualError] = useState("");
+  const [manualVoiceError, setManualVoiceError] = useState("");
+  const [expandedCaseIds, setExpandedCaseIds] = useState(() => new Set());
+  const [removeConfirmationId, setRemoveConfirmationId] = useState(null);
+  const [applicationPrefill, setApplicationPrefill] = useState({ issue: "", token: 0 });
+  const uploadInputRef = useRef(null);
+  const handledManualTranscript = useRef("");
+  const manualRecognition = useSpeechRecognition(speechLocales[language]);
+  const speechRecognitionSupported = supportsSpeechRecognition();
   const sortedCases = sortCasesByDeadline(cases);
   const pendingCases = sortedCases.filter((caseItem) => caseItem.status === "pending");
   const doneCases = sortedCases.filter((caseItem) => caseItem.status === "done");
@@ -1365,6 +1448,22 @@ function PanchayatMode({ go, speak, language, t, action, showVoiceUnavailable, s
     const daysLeft = getDaysUntilDate(caseItem.deadline);
     return daysLeft !== null && daysLeft >= 0 && daysLeft <= 3;
   });
+
+  useEffect(() => {
+    if (!manualRecognition.transcript || manualRecognition.transcript === handledManualTranscript.current) return;
+    handledManualTranscript.current = manualRecognition.transcript;
+    setManualTitle(manualRecognition.transcript);
+    setManualVoiceError("");
+  }, [manualRecognition.transcript]);
+
+  useEffect(() => {
+    if (!manualRecognition.error) return;
+    setManualVoiceError(
+      manualRecognition.error === "not-allowed" || manualRecognition.error === "service-not-allowed"
+        ? "speechPermissionError"
+        : "couldNotHearClearly",
+    );
+  }, [manualRecognition.error]);
 
   function readPendingWork() {
     if (!pendingCases.length) {
@@ -1386,6 +1485,92 @@ function PanchayatMode({ go, speak, language, t, action, showVoiceUnavailable, s
     if (action === "pendingWork") readPendingWork();
   }, [action]);
 
+  function submitManualCase(event) {
+    event.preventDefault();
+    setManualError("");
+    if (!manualTitle.trim()) {
+      setManualError("manualCaseTitleRequired");
+      return;
+    }
+    if (!manualType) {
+      setManualError("manualCaseTypeRequired");
+      return;
+    }
+    if (!manualDeadline) {
+      setManualError("manualCaseDeadlineRequired");
+      return;
+    }
+
+    try {
+      addCase(createManualCase({
+        title: manualTitle,
+        documentType: manualType,
+        deadline: manualDeadline,
+        notes: manualNotes,
+      }));
+      setManualTitle("");
+      setManualType("");
+      setManualDeadline("");
+      setManualNotes("");
+      showToast("caseSaved");
+    } catch (error) {
+      const validationKeys = {
+        "title-required": "manualCaseTitleRequired",
+        "document-type-required": "manualCaseTypeRequired",
+        "deadline-required": "manualCaseDeadlineRequired",
+        "deadline-invalid": "manualCaseDeadlineInvalid",
+      };
+      if (!validationKeys[error.code]) throw error;
+      setManualError(validationKeys[error.code]);
+    }
+  }
+
+  function loadDemoCases() {
+    const demos = createDemoCases({
+      titles: {
+        land: t("demoLandCaseTitle"),
+        mgnrega: t("demoMgnregaCaseTitle"),
+        scheme: t("demoSchemeCaseTitle"),
+      },
+    });
+    demos.forEach(addCase);
+    showToast("demoCasesLoaded");
+  }
+
+  function startManualTitleVoice() {
+    if (!speechRecognitionSupported) {
+      setManualVoiceError("microphoneUnavailable");
+      return;
+    }
+    handledManualTranscript.current = "";
+    setManualVoiceError("");
+    manualRecognition.start();
+  }
+
+  function startDraftForCase(caseItem) {
+    const issue = explainOfficialTerms(t(caseItem.titleKey ?? caseItem.title), language);
+    setApplicationPrefill((current) => ({ issue, token: current.token + 1 }));
+    window.requestAnimationFrame(() => {
+      window.document.getElementById("application-draft")?.scrollIntoView({ block: "start" });
+    });
+  }
+
+  function caseTypeLabel(documentType) {
+    const keys = {
+      land: "letterTypeLand",
+      mgnrega: "letterTypeMgnrega",
+      scheme: "letterTypeScheme",
+      certificate: "letterTypeCertificate",
+      bank: "letterTypeBank",
+      electricity: "letterTypeElectricity",
+      insurance: "letterTypeInsurance",
+      court: "letterTypeCourt",
+      unknown: "letterTypeUnknown",
+      other: "manualCaseOther",
+    };
+    return t(keys[documentType] ?? "manualCaseOther");
+  }
+
   return (
     <>
       <PageHeading
@@ -1395,6 +1580,106 @@ function PanchayatMode({ go, speak, language, t, action, showVoiceUnavailable, s
         onSpeak={() => speak(`${t("panchayatTitle")}. ${t("panchayatDescription")}`)}
         t={t}
       />
+
+      <section className="panchayat-add-document-card">
+        <h2>{t("panchayatAddDocument")}</h2>
+        <div className="panchayat-add-document-actions">
+          <button
+            type="button"
+            className="button button-primary"
+            onClick={() => go("Capture", null, { saveAsCase: true })}
+          >
+            {t("scanWithCamera")}
+          </button>
+          <button
+            type="button"
+            className="button button-secondary"
+            onClick={() => uploadInputRef.current?.click()}
+          >
+            {t("uploadPhoto")}
+          </button>
+          <input
+            ref={uploadInputRef}
+            className="panchayat-upload-input"
+            type="file"
+            accept="image/*"
+            aria-label={t("uploadPhoto")}
+            onChange={(event) => {
+              const image = event.currentTarget.files?.[0];
+              if (image) go("Capture", null, { saveAsCase: true, initialImage: image });
+              event.currentTarget.value = "";
+            }}
+          />
+          <button
+            type="button"
+            className="button button-secondary"
+            onClick={() => go("Capture", null, {
+              saveAsCase: true,
+              initialSampleFile: "land-record.txt",
+            })}
+          >
+            {t("trySampleLandRecord")}
+          </button>
+        </div>
+      </section>
+
+      <section className="manual-case-card">
+        <h2>{t("manualCaseHeading")}</h2>
+        <form className="manual-case-form" onSubmit={submitManualCase}>
+          <label htmlFor="manual-case-title">{t("manualCaseTitleLabel")}</label>
+          <div className="manual-case-title-row">
+            <input
+              id="manual-case-title"
+              value={manualTitle}
+              onChange={(event) => setManualTitle(event.target.value)}
+              placeholder={t("manualCaseTitlePlaceholder")}
+            />
+            <button
+              type="button"
+              className="button button-secondary"
+              onClick={startManualTitleVoice}
+              disabled={!speechRecognitionSupported}
+              aria-pressed={manualRecognition.listening}
+            >
+              {manualRecognition.listening ? t("microphoneListening") : t("manualCaseVoiceTitle")}
+            </button>
+          </div>
+          <label htmlFor="manual-case-type">{t("manualCaseTypeLabel")}</label>
+          <select
+            id="manual-case-type"
+            value={manualType}
+            onChange={(event) => setManualType(event.target.value)}
+          >
+            <option value="">{t("manualCaseTypePlaceholder")}</option>
+            <option value="land">{t("letterTypeLand")}</option>
+            <option value="mgnrega">{t("letterTypeMgnrega")}</option>
+            <option value="scheme">{t("letterTypeScheme")}</option>
+            <option value="certificate">{t("letterTypeCertificate")}</option>
+            <option value="bank">{t("letterTypeBank")}</option>
+            <option value="other">{t("manualCaseOther")}</option>
+          </select>
+          <label htmlFor="manual-case-deadline">{t("manualCaseDeadlineLabel")}</label>
+          <input
+            id="manual-case-deadline"
+            type="date"
+            value={manualDeadline}
+            onChange={(event) => setManualDeadline(event.target.value)}
+          />
+          <label htmlFor="manual-case-notes">{t("manualCaseNotesLabel")}</label>
+          <textarea
+            id="manual-case-notes"
+            rows="3"
+            value={manualNotes}
+            onChange={(event) => setManualNotes(event.target.value)}
+            placeholder={t("manualCaseNotesPlaceholder")}
+          />
+          {!speechRecognitionSupported && <p className="speech-feedback">{t("microphoneUnavailable")}</p>}
+          {manualVoiceError && <p className="speech-feedback" role="status">{t(manualVoiceError)}</p>}
+          {manualError && <p className="form-error" role="alert">{t(manualError)}</p>}
+          <button type="submit" className="button button-primary">{t("manualCaseSave")}</button>
+        </form>
+      </section>
+
       <section className="panchayat-cases-section">
         <div className="section-heading">
           <div><p className="eyebrow">{t("casesTitle")}</p><h2>{t("pendingWork")}</h2></div>
@@ -1415,28 +1700,36 @@ function PanchayatMode({ go, speak, language, t, action, showVoiceUnavailable, s
             </svg>
             <h3>{t("noCases")}</h3>
             <p>{t("emptyCasesHint")}</p>
+            <button type="button" className="text-button demo-cases-link" onClick={loadDemoCases}>
+              {t("loadDemoCases")}
+            </button>
           </div>
         ) : (
           <div className="panchayat-case-list">
             {sortedCases.map((caseItem) => {
               const procedure = getProcedure(caseItem.documentType, language);
-              const procedureSteps = caseItem.procedureSteps[language] ?? procedure.steps;
+              const procedureSteps = caseItem.procedureSteps?.[language] ?? procedure.steps;
               const caseDaysLeft = getDaysUntilDate(caseItem.deadline);
+              const stepsOpen = expandedCaseIds.has(caseItem.id);
               return (
                 <article className="panchayat-case-card" key={caseItem.id}>
                   <div className="case-card-heading">
                     <div>
-                      <p className="eyebrow">{t("caseDocumentType")}</p>
+                      <p className="eyebrow">{caseTypeLabel(caseItem.documentType)}</p>
                       <h3>{explainOfficialTerms(t(caseItem.titleKey ?? caseItem.title), language)}</h3>
                     </div>
-                    <span className={`case-status-badge case-status-${caseItem.status}`}>
-                      {t(caseItem.status === "pending" ? "caseStatusPending" : "caseStatusDone")}
-                    </span>
+                    <div className="case-card-badges">
+                      {caseItem.demo && <Badge variant="neutral">{t("demoBadge")}</Badge>}
+                      <span className={`case-status-badge case-status-${caseItem.status}`}>
+                        {t(caseItem.status === "pending" ? "caseStatusPending" : "caseStatusDone")}
+                      </span>
+                    </div>
                   </div>
                   <p className="case-summary-line">
                     <strong>{t("caseSummaryLabel")}:</strong>{" "}
                     {explainOfficialTerms(t(caseItem.summary.actionKey), language)}
                   </p>
+                  {caseItem.notes && <p className="case-notes">{caseItem.notes}</p>}
                   <p className="case-deadline-line">
                     <strong>{t("caseDeadlineLabel")}:</strong>{" "}
                     {caseItem.deadline
@@ -1458,40 +1751,99 @@ function PanchayatMode({ go, speak, language, t, action, showVoiceUnavailable, s
                           )}
                     </Badge>
                   )}
-                  <details className="case-procedure-details">
-                    <summary>{t("caseProcedureTitle")}</summary>
-                    {procedureSteps.length ? (
-                      <ol>
-                        {procedureSteps.map((step, index) => (
-                          <li key={`${caseItem.id}-${index}`}>
-                            <label className="procedure-check-row">
-                              <input
-                                type="checkbox"
-                                checked={(caseItem.completedProcedureSteps ?? []).includes(index)}
-                                onChange={(event) => setProcedureStep(caseItem.id, index, event.target.checked)}
-                              />
-                              <span>{t("procedureStepDone").replace("{step}", String(index + 1))}</span>
-                            </label>
-                            <p><strong>{t("procedureOffice")}:</strong> {explainOfficialTerms(step.office, language)}</p>
-                            <p><strong>{t("procedureDocuments")}:</strong> {explainOfficialTerms(step.documents, language)}</p>
-                            <p><strong>{t("procedureTimeline")}:</strong> {explainOfficialTerms(step.timeline, language)}</p>
-                          </li>
-                        ))}
-                      </ol>
-                    ) : (
-                      <p>{t("procedureNotAvailable")}</p>
-                    )}
-                    <p className="procedure-guidance-note">{procedure.note}</p>
-                  </details>
-                  <button
-                    className="button button-secondary case-status-action"
-                    onClick={() => setCaseStatus(
-                      caseItem.id,
-                      caseItem.status === "pending" ? "done" : "pending",
-                    )}
-                  >
-                    {t(caseItem.status === "pending" ? "caseMarkDone" : "caseMarkPending")}
-                  </button>
+                  <div className="case-card-actions">
+                    <button
+                      type="button"
+                      className="button button-secondary"
+                      aria-expanded={stepsOpen}
+                      onClick={() => setExpandedCaseIds((current) => {
+                        const next = new Set(current);
+                        if (next.has(caseItem.id)) next.delete(caseItem.id);
+                        else next.add(caseItem.id);
+                        return next;
+                      })}
+                    >
+                      {t(stepsOpen ? "caseHideSteps" : "caseViewSteps")}
+                    </button>
+                    <button
+                      type="button"
+                      className="button button-secondary"
+                      onClick={() => startDraftForCase(caseItem)}
+                    >
+                      {t("caseDraftApplication")}
+                    </button>
+                    <button
+                      type="button"
+                      className="button button-secondary case-status-action"
+                      onClick={() => setCaseStatus(
+                        caseItem.id,
+                        caseItem.status === "pending" ? "done" : "pending",
+                      )}
+                    >
+                      {t(caseItem.status === "pending" ? "caseMarkDone" : "caseMarkPending")}
+                    </button>
+                    <button
+                      type="button"
+                      className="button button-danger"
+                      onClick={() => {
+                        setRemoveConfirmationId(caseItem.id);
+                      }}
+                    >
+                      {t("removeCase")}
+                    </button>
+                  </div>
+                  {removeConfirmationId === caseItem.id && (
+                    <div className="case-remove-confirm" role="group" aria-label={t("removeCaseConfirm")}>
+                      <p>{t("removeCaseConfirm")}</p>
+                      <div className="case-card-actions">
+                        <button
+                          type="button"
+                          className="button button-danger"
+                          onClick={() => {
+                            removeCase(caseItem.id);
+                            setRemoveConfirmationId(null);
+                            showToast("caseRemoved");
+                          }}
+                        >
+                          {t("removeCaseConfirmYes")}
+                        </button>
+                        <button
+                          type="button"
+                          className="button button-secondary"
+                          onClick={() => setRemoveConfirmationId(null)}
+                        >
+                          {t("removeCaseCancel")}
+                        </button>
+                      </div>
+                    </div>
+                  )}
+                  {stepsOpen && (
+                    <div className="case-procedure-details" id={`case-steps-${caseItem.id}`}>
+                      <h4>{t("caseProcedureTitle")}</h4>
+                      {procedureSteps.length ? (
+                        <ol>
+                          {procedureSteps.map((step, index) => (
+                            <li key={`${caseItem.id}-${index}`}>
+                              <label className="procedure-check-row">
+                                <input
+                                  type="checkbox"
+                                  checked={(caseItem.completedProcedureSteps ?? []).includes(index)}
+                                  onChange={(event) => setProcedureStep(caseItem.id, index, event.target.checked)}
+                                />
+                                <span>{t("procedureStepDone").replace("{step}", String(index + 1))}</span>
+                              </label>
+                              <p><strong>{t("procedureOffice")}:</strong> {explainOfficialTerms(step.office, language)}</p>
+                              <p><strong>{t("procedureDocuments")}:</strong> {explainOfficialTerms(step.documents, language)}</p>
+                              <p><strong>{t("procedureTimeline")}:</strong> {explainOfficialTerms(step.timeline, language)}</p>
+                            </li>
+                          ))}
+                        </ol>
+                      ) : (
+                        <p>{t("procedureNotAvailable")}</p>
+                      )}
+                      <p className="procedure-guidance-note">{procedure.note}</p>
+                    </div>
+                  )}
                 </article>
               );
             })}
@@ -1504,6 +1856,8 @@ function PanchayatMode({ go, speak, language, t, action, showVoiceUnavailable, s
         showVoiceUnavailable={showVoiceUnavailable}
         showToast={showToast}
         t={t}
+        initialIssue={applicationPrefill.issue}
+        prefillToken={applicationPrefill.token}
       />
       <div className="service-list">
         {services.map(([title, detail], index) => (
@@ -1522,21 +1876,61 @@ function PanchayatMode({ go, speak, language, t, action, showVoiceUnavailable, s
   );
 }
 
-export function WelcomeScreen({ go, t, speak, showVoiceUnavailable, onDemo }) {
-  return <Welcome go={go} t={t} speak={speak} showVoiceUnavailable={showVoiceUnavailable} onDemo={onDemo} />;
+export function WelcomeScreen({ go, t, speak, showVoiceUnavailable, onDemo, onRoleSelect }) {
+  return (
+    <Welcome
+      go={go}
+      t={t}
+      speak={speak}
+      showVoiceUnavailable={showVoiceUnavailable}
+      onDemo={onDemo}
+      onRoleSelect={onRoleSelect}
+    />
+  );
 }
 
-export function CaptureScreen({ go, speak, language, t, demoStage }) {
-  return <Capture go={go} speak={speak} language={language} t={t} demoStage={demoStage} />;
+export function CaptureScreen({
+  go,
+  speak,
+  language,
+  t,
+  demoStage,
+  saveAsCaseFlow,
+  initialImage,
+  initialSampleFile,
+}) {
+  return (
+    <Capture
+      go={go}
+      speak={speak}
+      language={language}
+      t={t}
+      demoStage={demoStage}
+      saveAsCaseFlow={saveAsCaseFlow}
+      initialImage={initialImage}
+      initialSampleFile={initialSampleFile}
+    />
+  );
 }
 
-export function ResultScreen({ go, document: documentId, analysis, language, speak, speakTwice, t, showToast }) {
+export function ResultScreen({
+  go,
+  document: documentId,
+  analysis,
+  language,
+  userRole,
+  speak,
+  speakTwice,
+  t,
+  showToast,
+}) {
   return (
     <Result
       go={go}
       documentId={documentId}
       analysis={analysis}
       language={language}
+      userRole={userRole}
       speak={speak}
       speakTwice={speakTwice}
       t={t}

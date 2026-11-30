@@ -70,7 +70,11 @@ button:focus-visible, input:focus-visible, select:focus-visible, a:focus-visible
   outline: 3px solid #b45b00;
   outline-offset: 3px;
 }
-.app-shell { min-height: 100vh; }
+.app-shell {
+  min-height: 100vh;
+  --result-action-height: 108px;
+  --result-action-bottom: calc(76px + env(safe-area-inset-bottom));
+}
 .visually-hidden {
   position: absolute;
   width: 1px;
@@ -1703,6 +1707,7 @@ button:disabled,
   .app-layout { width: min(1240px, 94%); grid-template-columns: 220px minmax(0, 1fr); gap: 36px; }
   .main-content { min-width: 0; max-width: 900px; padding: 28px 0 36px; }
   .role-card { min-height: 88px; padding: 14px; }
+  .app-shell { --result-action-bottom: 16px; }
 }
 
 @media (min-width: 900px) {
@@ -1851,6 +1856,10 @@ button:not(:disabled):active {
   box-shadow: var(--shadow-raised);
   color: var(--color-ink);
   animation: screen-arrive .22s ease-out both;
+}
+
+.speaking-indicator-above-actions {
+  bottom: calc(var(--result-action-bottom) + var(--result-action-height) + 12px);
 }
 
 .speaking-icon {
@@ -2123,17 +2132,24 @@ button:not(:disabled):active {
 .result-action-bar {
   position: sticky;
   z-index: 12;
-  bottom: calc(76px + env(safe-area-inset-bottom));
+  bottom: var(--result-action-bottom);
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 6px;
   margin: 16px -8px 0;
   padding: 8px;
+  min-height: var(--result-action-height);
   border: 1px solid var(--color-border);
   border-radius: var(--radius-card);
   background: rgb(255 254 250 / 96%);
   box-shadow: 0 8px 24px rgb(22 46 32 / 20%);
   backdrop-filter: blur(8px);
+}
+
+.result-action-bar.has-case-save { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+
+.app-shell[data-screen="Result"] .main-content {
+  padding-bottom: calc(var(--result-action-bottom) + var(--result-action-height) + 112px);
 }
 
 .result-action-bar button,
@@ -2268,4 +2284,145 @@ button:not(:disabled):active {
   .result-action-bar a { font-size: 10px; }
   .case-count-chips { gap: 5px; }
   .case-count-chip { padding-inline: 4px; }
+}
+
+.panchayat-add-document-card,
+.manual-case-card {
+  margin: 16px 0;
+  padding: 18px;
+  display: grid;
+  gap: 14px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-card);
+  background: var(--color-surface);
+  box-shadow: var(--shadow-soft);
+}
+
+.panchayat-upload-input {
+  display: none;
+}
+
+.panchayat-add-document-card h2,
+.manual-case-card h2 {
+  margin: 0;
+  color: var(--color-ink);
+  font-size: var(--type-large);
+}
+
+.panchayat-add-document-actions,
+.case-card-actions {
+  display: grid;
+  gap: 9px;
+}
+
+.panchayat-add-document-actions > button,
+.manual-case-form button,
+.case-card-actions > button,
+.demo-cases-link {
+  min-width: 0;
+  min-height: 56px;
+  width: 100%;
+}
+
+.manual-case-form {
+  display: grid;
+  gap: 10px;
+}
+
+.manual-case-form label {
+  margin-top: 3px;
+  color: var(--color-ink);
+  font-size: var(--type-small);
+  font-weight: 700;
+}
+
+.manual-case-title-row {
+  display: grid;
+  gap: 8px;
+}
+
+.manual-case-form input,
+.manual-case-form select,
+.manual-case-form textarea {
+  width: 100%;
+  min-height: 56px;
+  padding: 12px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-control);
+  background: var(--color-surface);
+  color: var(--color-ink);
+  font: inherit;
+}
+
+.manual-case-form textarea {
+  min-height: 96px;
+  resize: vertical;
+}
+
+.case-card-badges {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  align-items: flex-start;
+  gap: 6px;
+}
+
+.case-card-actions {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 190px), 1fr));
+}
+
+.case-card-actions .button {
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+
+.case-notes {
+  margin: 0;
+  padding: 10px;
+  border-radius: var(--radius-control);
+  background: var(--color-neutral-100);
+  color: var(--color-ink);
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.case-remove-confirm {
+  padding: 12px;
+  border: 1px solid var(--color-danger);
+  border-radius: var(--radius-control);
+  background: var(--color-danger-soft);
+}
+
+.case-remove-confirm > p {
+  margin: 0 0 10px;
+  color: var(--color-ink);
+  font-weight: 700;
+}
+
+.case-procedure-details h4 {
+  margin: 8px 0;
+  color: var(--color-ink);
+  font-size: var(--type-body);
+}
+
+.app-shell[data-contrast="high"] .panchayat-add-document-card,
+.app-shell[data-contrast="high"] .manual-case-card,
+.app-shell[data-contrast="high"] .case-remove-confirm {
+  border: 2px solid #000;
+  background: #fff;
+  color: #000;
+}
+
+@media (min-width: 680px) {
+  .panchayat-add-document-actions {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .manual-case-title-row {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  .manual-case-title-row .button {
+    min-width: 170px;
+  }
 }

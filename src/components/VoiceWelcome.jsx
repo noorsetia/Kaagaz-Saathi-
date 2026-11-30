@@ -13,7 +13,7 @@ import Icon from "./ui/Icon.jsx";
 import WelcomeIllustration from "./WelcomeIllustration.jsx";
 import VoiceActivity from "./VoiceActivity.jsx";
 
-export default function VoiceWelcome({ go, speak, showVoiceUnavailable, onDemo }) {
+export default function VoiceWelcome({ go, speak, showVoiceUnavailable, onDemo, onRoleSelect }) {
   const { language, setLanguage, t } = useLanguage();
   const recognition = useSpeechRecognition(speechLocales[language]);
   const [voiceState, setVoiceState] = useState("idle");
@@ -159,8 +159,12 @@ export default function VoiceWelcome({ go, speak, showVoiceUnavailable, onDemo }
     setVoiceFeedback("");
     setVoiceState("idle");
 
+    if (intent === "villager") onRoleSelect("villager");
     if (intent === "villager" || intent === "letter") go("Capture");
-    if (intent === "sarpanch") go("PanchayatMode");
+    if (intent === "sarpanch") {
+      onRoleSelect("sarpanch");
+      go("PanchayatMode");
+    }
     if (intent === "pendingWork") go("PanchayatMode", { action: "pendingWork" });
   }
 
@@ -322,7 +326,10 @@ export default function VoiceWelcome({ go, speak, showVoiceUnavailable, onDemo }
               type="button"
               interactive
               className="role-card villager-role-card"
-              onClick={() => go("Capture")}
+              onClick={() => {
+                onRoleSelect("villager");
+                go("Capture");
+              }}
             >
               <span className="role-icon"><Icon name="user" size={26} /></span>
               <span className="role-card-label">{t("villager")}</span>
@@ -333,7 +340,10 @@ export default function VoiceWelcome({ go, speak, showVoiceUnavailable, onDemo }
               type="button"
               interactive
               className="role-card sarpanch-role-card"
-              onClick={() => go("PanchayatMode")}
+              onClick={() => {
+                onRoleSelect("sarpanch");
+                go("PanchayatMode");
+              }}
             >
               <span className="role-icon"><Icon name="leader" size={26} /></span>
               <span className="role-card-label">{t("sarpanch")}</span>

@@ -9,11 +9,22 @@ function getSentenceAt(text, characterIndex) {
   return sentence?.[0]?.trim() ?? text;
 }
 
-export default function SpeakingIndicator({ text, characterIndex = 0, stopLabel, speakingLabel, onStop }) {
+export default function SpeakingIndicator({
+  text,
+  characterIndex = 0,
+  aboveActionBar = false,
+  stopLabel,
+  speakingLabel,
+  onStop,
+}) {
   if (!text) return null;
 
   return (
-    <aside className="speaking-indicator" role="status" aria-live="polite">
+    <aside
+      className={`speaking-indicator${aboveActionBar ? " speaking-indicator-above-actions" : ""}`}
+      role="status"
+      aria-live="polite"
+    >
       <span className="speaking-icon"><Icon name="speaker" size={22} /></span>
       <p><strong>{speakingLabel}</strong><span>{getSentenceAt(text, characterIndex)}</span></p>
       <button type="button" className="speaking-stop-button" onClick={onStop}>{stopLabel}</button>

@@ -13,6 +13,7 @@ export default function DocumentCapture({
   onCapture,
   onSelectSample,
   demoMode = false,
+  cameraEnabled = true,
   t,
 }) {
   const videoRef = useRef(null);
@@ -21,7 +22,7 @@ export default function DocumentCapture({
   const [cameraError, setCameraError] = useState(null);
 
   useEffect(() => {
-    if (demoMode) {
+    if (demoMode || !cameraEnabled) {
       setCameraReady(false);
       setCameraError("cameraUnavailable");
       return undefined;
@@ -64,7 +65,7 @@ export default function DocumentCapture({
       streamRef.current?.getTracks().forEach((track) => track.stop());
       streamRef.current = null;
     };
-  }, [demoMode]);
+  }, [cameraEnabled, demoMode]);
 
   function captureFrame() {
     const video = videoRef.current;

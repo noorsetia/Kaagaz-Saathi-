@@ -54,7 +54,7 @@ flowchart LR
 - Capture a document with the rear camera, select a photo, or try one of three sample letters.
 - Read English, Hindi, and Punjabi printed text in the browser, then see a rule-based fraud signal, extracted amounts/dates, and a short summary.
 - Fill a reply form, create a Unicode PDF, share a reviewed summary through WhatsApp, and export a calendar reminder.
-- Save analyzed documents as Panchayat cases, review general procedures, track pending/done status, and create villager application drafts.
+- Save scanned documents as Panchayat cases, add cases manually, or load clearly marked demo cases; review procedures, track pending/done status, and draft villager applications from a case.
 - Keep personal form data, reminders, and Panchayat cases in page memory only. The app does not upload documents or persist personal data.
 
 ## Run from a clean clone

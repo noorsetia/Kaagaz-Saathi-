@@ -9,11 +9,15 @@ export function PanchayatCasesProvider({ children }) {
     const newCase = {
       ...caseDetails,
       id: `${Date.now()}-${Math.random().toString(36).slice(2)}`,
-      status: "pending",
-      completedProcedureSteps: [],
+      status: caseDetails.status ?? "pending",
+      completedProcedureSteps: caseDetails.completedProcedureSteps ?? [],
     };
     setCases((currentCases) => [...currentCases, newCase]);
     return newCase;
+  }, []);
+
+  const removeCase = useCallback((caseId) => {
+    setCases((currentCases) => currentCases.filter((currentCase) => currentCase.id !== caseId));
   }, []);
 
   const setCaseStatus = useCallback((caseId, status) => {
@@ -37,8 +41,8 @@ export function PanchayatCasesProvider({ children }) {
   }, []);
 
   const value = useMemo(
-    () => ({ cases, addCase, setCaseStatus, setProcedureStep }),
-    [cases, addCase, setCaseStatus, setProcedureStep],
+    () => ({ cases, addCase, removeCase, setCaseStatus, setProcedureStep }),
+    [cases, addCase, removeCase, setCaseStatus, setProcedureStep],
   );
   return (
     <PanchayatCasesContext.Provider value={value}>

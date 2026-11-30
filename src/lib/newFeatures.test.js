@@ -3,9 +3,16 @@ import { readFile } from "node:fs/promises";
 import { test } from "vitest";
 import { strings } from "../i18n/strings.js";
 import { answerFollowUp } from "./answers.js";
-import { deadlineSortValue, sortCasesByDeadline } from "./cases.js";
+import {
+  createDemoCases,
+  createManualCase,
+  deadlineSortValue,
+  sortCasesByDeadline,
+} from "./cases.js";
 import { explainOfficialTerms } from "./glossary.js";
+import { orderFraudReasons } from "./fraudCheck.js";
 import { matchIntent } from "./intent.js";
+import { joinSentences } from "./sentences.js";
 import {
   createIcsContent,
   getReminderTriggerAt,
@@ -57,6 +64,105 @@ test("Panchayat procedures include localized, numbered office/document/timing st
   }
 });
 
+test("Panchayat case-management copy is translated in each supported script", () => {
+  const keys = [
+    "panchayatAddDocument",
+    "scanWithCamera",
+    "uploadPhoto",
+    "trySampleLandRecord",
+    "manualCaseHeading",
+    "manualCaseTitleLabel",
+    "manualCaseTitlePlaceholder",
+    "manualCaseVoiceTitle",
+    "manualCaseTypeLabel",
+    "manualCaseTypePlaceholder",
+    "manualCaseDeadlineLabel",
+    "manualCaseDeadlineRequired",
+    "manualCaseDeadlineInvalid",
+    "manualCaseNotesLabel",
+    "manualCaseNotesPlaceholder",
+    "manualCaseSave",
+    "manualCaseTitleRequired",
+    "manualCaseTypeRequired",
+    "manualCaseOther",
+    "loadDemoCases",
+    "demoBadge",
+    "demoLandCaseTitle",
+    "demoMgnregaCaseTitle",
+    "demoSchemeCaseTitle",
+    "demoCasesLoaded",
+    "caseViewSteps",
+    "caseHideSteps",
+    "caseDraftApplication",
+    "removeCase",
+    "removeCaseConfirm",
+    "removeCaseConfirmYes",
+    "removeCaseCancel",
+    "caseRemoved",
+  ];
+  const locales = ["hi", "pa", "en", "mr", "gu", "bn", "ta"];
+
+  for (const locale of locales) {
+    for (const key of keys) {
+      const value = strings[locale][key];
+      assert.equal(typeof value, "string", `${locale}/${key} is missing`);
+      assert.ok(value.trim(), `${locale}/${key} is empty`);
+      if (locale !== "en") {
+        assert.doesNotMatch(value, /[A-Za-z]/u, `${locale}/${key} contains Latin-script copy`);
+      }
+    }
+  }
+});
+
+test("sentence joining strips existing terminal punctuation before adding locale punctuation", () => {
+  assert.equal(
+    joinSentences(["processing fee..", "Check with the bank!"], "."),
+    "processing fee. Check with the bank.",
+  );
+  assert.equal(
+    joinSentences(["भुगतान की मांग।", "पहले जाँच लें॥"], "।"),
+    "भुगतान की मांग। पहले जाँच लें।",
+  );
+  assert.equal(
+    joinSentences(["ਫੀਸ ਮੰਗੀ ਗਈ।", "", "ਜਾਂਚ ਕਰੋ।"], "।"),
+    "ਫੀਸ ਮੰਗੀ ਗਈ। ਜਾਂਚ ਕਰੋ।",
+  );
+});
+
+test("fraud reasons are ordered by severity and the spoken top three are predictable", () => {
+  const ordered = orderFraudReasons([
+    "fraudReasonUrgency",
+    "fraudReasonFee",
+    "unknownReason",
+    "fraudReasonSignature",
+    "fraudReasonPersonalPayment",
+    "fraudReasonThreat",
+    "fraudReasonLand",
+    "fraudReasonCredentials",
+  ]);
+  assert.deepEqual(ordered.slice(0, 3), [
+    "fraudReasonCredentials",
+    "fraudReasonLand",
+    "fraudReasonThreat",
+  ]);
+  assert.deepEqual(ordered.slice(3), [
+    "fraudReasonPersonalPayment",
+    "fraudReasonFee",
+    "fraudReasonSignature",
+    "fraudReasonUrgency",
+    "unknownReason",
+  ]);
+});
+
+test("full-list speech prompt is available in all supported locales", () => {
+  for (const locale of ["hi", "pa", "en", "mr", "gu", "bn", "ta"]) {
+    assert.ok(strings[locale].seeFullListOnScreen, `${locale} translation is missing`);
+    if (locale !== "en") {
+      assert.doesNotMatch(strings[locale].seeFullListOnScreen, /[A-Za-z]/u, `${locale} translation uses Latin script`);
+    }
+  }
+});
+
 test("glossary adds a localized plain-language explanation after official terms", () => {
   assert.match(explainOfficialTerms("Jamabandi, khasra, girdawari, kist", "en"), /Jamabandi \(a record of land rights and ownership\)/u);
   assert.match(explainOfficialTerms("जमाबंदी और खसरा", "hi"), /जमाबंदी \(ज़मीन के हक़ और मालिकाना जानकारी का रिकॉर्ड\)/u);
@@ -65,13 +171,70 @@ test("glossary adds a localized plain-language explanation after official terms"
 
 test("cases sort recognized deadlines before undated cases", () => {
   assert.ok(deadlineSortValue("०५/१२/२०२६") < deadlineSortValue("10/12/2026"));
+  assert.ok(deadlineSortValue("2026-12-01") < deadlineSortValue("05/12/2026"));
   assert.ok(deadlineSortValue("৫ ডিসেম্বর ২০২৬") < deadlineSortValue("૨૦/૧૨/૨૦૨૬"));
   const sorted = sortCasesByDeadline([
     { title: "Later", deadline: "10/12/2026" },
     { title: "No date", deadline: null },
     { title: "Sooner", deadline: "०५/१२/२०२६" },
+    { title: "ISO date", deadline: "2026-12-01" },
   ]);
-  assert.deepEqual(sorted.map(({ title }) => title), ["Sooner", "Later", "No date"]);
+  assert.deepEqual(sorted.map(({ title }) => title), ["ISO date", "Sooner", "Later", "No date"]);
+});
+
+test("manual case builder validates fields and normalizes HTML dates", () => {
+  const manualCase = createManualCase({
+    title: "  Repair hand pump  ",
+    documentType: "land",
+    deadline: "2026-04-15",
+    notes: "  Check the village register  ",
+  });
+
+  assert.equal(manualCase.title, "Repair hand pump");
+  assert.equal(manualCase.documentType, "land");
+  assert.equal(manualCase.deadline, "15/04/2026");
+  assert.equal(manualCase.notes, "Check the village register");
+  assert.equal(manualCase.summary.actionKey, "actionLand");
+  assert.equal(manualCase.demo, false);
+  assert.throws(
+    () => createManualCase({ title: " ", documentType: "bank", deadline: "2026-04-15" }),
+    { code: "title-required" },
+  );
+  assert.throws(
+    () => createManualCase({ title: "Missing date", documentType: "bank" }),
+    { code: "deadline-required" },
+  );
+  assert.throws(
+    () => createManualCase({ title: "Bad date", documentType: "bank", deadline: "2026-02-31" }),
+    { code: "deadline-invalid" },
+  );
+  assert.throws(
+    () => createManualCase({ title: "Bad type", documentType: "unknown", deadline: "2026-04-15" }),
+    { code: "document-type-required" },
+  );
+});
+
+test("demo case builder makes two pending deadlines and one completed case", () => {
+  const now = new Date(2026, 0, 20, 12);
+  const demos = createDemoCases({
+    now,
+    titles: { land: "Jamabandi correction", mgnrega: "MGNREGA payment", scheme: "Scheme notice" },
+  });
+  const expectedInDays = (days) => Date.UTC(2026, 0, 20 + days);
+
+  assert.equal(demos.length, 3);
+  assert.ok(demos.every(({ demo }) => demo));
+  assert.equal(demos[0].documentType, "land");
+  assert.equal(demos[1].documentType, "mgnrega");
+  assert.equal(demos[2].status, "done");
+  assert.equal(
+    deadlineSortValue(demos[0].deadline),
+    expectedInDays(12),
+  );
+  assert.equal(
+    deadlineSortValue(demos[1].deadline),
+    expectedInDays(3),
+  );
 });
 
 test("document summaries recognize Panchayat procedure categories", () => {
