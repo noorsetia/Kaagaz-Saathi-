@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import DocumentCapture from "../components/DocumentCapture.jsx";
 import VoiceWelcome from "../components/VoiceWelcome.jsx";
 import { usePanchayatCases } from "../contexts/PanchayatCasesContext.jsx";
@@ -99,6 +99,7 @@ function Capture({
   initialImage = null,
   initialSampleFile = null,
 }) {
+  const searchInputId = useId();
   const [query, setQuery] = useState("");
   const [voiceError, setVoiceError] = useState(null);
   const [captureError, setCaptureError] = useState(null);
@@ -222,10 +223,13 @@ function Capture({
       <div className="search-box">
         <span aria-hidden="true">⌕</span>
         <input
+          id={searchInputId}
+          name="documentSearch"
           value={query}
           onChange={(event) => setQuery(event.target.value)}
           placeholder={t("searchPlaceholder")}
           aria-label={t("searchLabel")}
+          autoComplete="off"
         />
         {speechRecognitionSupported && (
           <button
@@ -515,6 +519,7 @@ function AnalysisResult({ analysis, catalogDocument, go, language, userRole, spe
 }
 
 function FollowUpQuestions({ analysis, language, speak, t }) {
+  const questionInputId = useId();
   const [question, setQuestion] = useState("");
   const [selectedSuggestion, setSelectedSuggestion] = useState(null);
   const [voiceError, setVoiceError] = useState("");
@@ -581,6 +586,8 @@ function FollowUpQuestions({ analysis, language, speak, t }) {
       </div>
       <form className="follow-up-input" onSubmit={submitTypedQuestion}>
         <input
+          id={questionInputId}
+          name="followUpQuestion"
           value={currentQuestion}
           onChange={(event) => {
             setQuestion(event.target.value);
@@ -588,6 +595,7 @@ function FollowUpQuestions({ analysis, language, speak, t }) {
           }}
           placeholder={t("followUpPlaceholder")}
           aria-label={t("followUpPlaceholder")}
+          autoComplete="off"
         />
         <button className="button button-primary" type="submit">{t("followUpAsk")}</button>
         {speechRecognitionSupported && (
@@ -637,6 +645,8 @@ function Result({ go, documentId, analysis, language, userRole, speak, speakTwic
 }
 
 function Form({ speak, language, t, showVoiceUnavailable, showToast }) {
+  const answerInputId = useId();
+  const confirmationInputId = useId();
   const [phase, setPhase] = useState("start");
   const [step, setStep] = useState(0);
   const [values, setValues] = useState({ name: "", village: "", amount: "" });
@@ -820,12 +830,14 @@ function Form({ speak, language, t, showVoiceUnavailable, showToast }) {
           <div className="step-count">{t("stepCount").replace("{step}", String(step + 1))}</div>
           <div className="progress-track"><span style={{ width: `${((step + 1) / valueKeys.length) * 100}%` }} /></div>
           <p>{t("formManualHint")}</p>
-          <label htmlFor="form-answer">{prompts[step]}</label>
+          <label htmlFor={answerInputId}>{prompts[step]}</label>
           <input
-            id="form-answer"
+            id={answerInputId}
+            name={`reply-${fieldKey}`}
             value={draft}
             onChange={(event) => setDraft(event.target.value)}
             placeholder={t("formPlaceholder")}
+            autoComplete="off"
           />
           <MicButton
             state={recognition.listening ? "listening" : "idle"}
@@ -856,6 +868,8 @@ function Form({ speak, language, t, showVoiceUnavailable, showToast }) {
           <h2>{t("confirmQuestion")}</h2>
           <p>{t("heardValue")}</p>
           <input
+            id={confirmationInputId}
+            name={`reply-confirmation-${fieldKey}`}
             value={draft}
             onChange={(event) => setDraft(event.target.value)}
             onBlur={(event) => {
@@ -870,6 +884,7 @@ function Form({ speak, language, t, showVoiceUnavailable, showToast }) {
               });
             }}
             aria-label={prompts[step]}
+            autoComplete="off"
           />
           <div className="form-actions">
             <button className="button button-secondary" onClick={() => confirmAnswer(false)}>{t("confirmNo")}</button>
@@ -929,6 +944,8 @@ function Form({ speak, language, t, showVoiceUnavailable, showToast }) {
 }
 
 function Reminder({ speak, language, t, showVoiceUnavailable, showToast }) {
+  const reminderInputId = useId();
+  const reminderConfirmationInputId = useId();
   const [saved, setSaved] = useState(null);
   const [task, setTask] = useState("");
   const [date, setDate] = useState("");
@@ -1201,16 +1218,20 @@ function Reminder({ speak, language, t, showVoiceUnavailable, showToast }) {
         <section className="form-card reminder-form">
           <div className="step-count">{t("reminderStepCount").replace("{step}", String(["task", "date", "days"].indexOf(step) + 1))}</div>
           <div className="progress-track"><span style={{ width: `${(["task", "date", "days"].indexOf(step) + 1) / 3 * 100}%` }} /></div>
-          <label htmlFor="reminder-answer">{t(step === "task" ? "reminderTaskLabel" : step === "date" ? "reminderDateLabel" : "reminderDaysBefore")}</label>
+          <label htmlFor={phase === "input" ? reminderInputId : reminderConfirmationInputId}>
+            {t(step === "task" ? "reminderTaskLabel" : step === "date" ? "reminderDateLabel" : "reminderDaysBefore")}
+          </label>
           {phase === "input" && (
             <>
               <input
-                id="reminder-answer"
+                id={reminderInputId}
+                name={`reminder-${step}`}
                 type={step === "date" ? "date" : step === "days" ? "number" : "text"}
                 min={step === "days" ? "1" : undefined}
                 value={draft}
                 onChange={(event) => setDraft(event.target.value)}
                 placeholder={step === "task" ? t("reminderTaskPlaceholder") : step === "date" ? t("reminderDateVoiceHint") : t("reminderDaysPlaceholder")}
+                autoComplete="off"
               />
               {step === "days" && (
                 <div className="reminder-day-options">
@@ -1250,10 +1271,12 @@ function Reminder({ speak, language, t, showVoiceUnavailable, showToast }) {
             <div className="success-card reminder-confirm-card">
               <h2>{t("confirmQuestion")}</h2>
               <input
+                id={reminderConfirmationInputId}
+                name={`reminder-confirmation-${step}`}
                 value={draft}
                 onChange={(event) => setDraft(event.target.value)}
-                aria-label={t("heardValue")}
                 type={step === "date" ? "date" : "text"}
+                autoComplete="off"
               />
               <MicButton
                 state={recognition.listening ? "listening" : "idle"}
@@ -1295,6 +1318,8 @@ function ApplicationDraft({
   initialIssue = "",
   prefillToken = 0,
 }) {
+  const villagerNameInputId = useId();
+  const issueInputId = useId();
   const [villagerName, setVillagerName] = useState("");
   const [issue, setIssue] = useState("");
   const [activeField, setActiveField] = useState(null);
@@ -1380,12 +1405,14 @@ function ApplicationDraft({
     <section className="application-draft-card">
       <h2>{t("applicationTitle")}</h2>
       <p>{t("applicationDescription")}</p>
-      <label htmlFor="application-villager-name">{t("applicationVillagerName")}</label>
+      <label htmlFor={villagerNameInputId}>{t("applicationVillagerName")}</label>
       <div className="application-field-row">
         <input
-          id="application-villager-name"
+          id={villagerNameInputId}
+          name="villagerName"
           value={villagerName}
           onChange={(event) => setVillagerName(event.target.value)}
+          autoComplete="off"
         />
         <button
           className="button button-secondary"
@@ -1395,13 +1422,15 @@ function ApplicationDraft({
           {activeField === "name" ? t("microphoneListening") : t("applicationSpeakName")}
         </button>
       </div>
-      <label htmlFor="application-issue">{t("applicationIssue")}</label>
+      <label htmlFor={issueInputId}>{t("applicationIssue")}</label>
       <div className="application-field-row">
         <textarea
-          id="application-issue"
+          id={issueInputId}
+          name="applicationIssue"
           rows="4"
           value={issue}
           onChange={(event) => setIssue(event.target.value)}
+          autoComplete="off"
         />
         <button
           className="button button-secondary"
@@ -1425,6 +1454,7 @@ function ApplicationDraft({
 }
 
 function PanchayatMode({ go, speak, language, t, action, showVoiceUnavailable, showToast }) {
+  const formIdPrefix = useId();
   const services = t("panchayatServices");
   const documents = t("documents");
   const { cases, addCase, removeCase, setCaseStatus, setProcedureStep } = usePanchayatCases();
@@ -1599,6 +1629,8 @@ function PanchayatMode({ go, speak, language, t, action, showVoiceUnavailable, s
             {t("uploadPhoto")}
           </button>
           <input
+            id={`${formIdPrefix}-case-upload`}
+            name="caseDocument"
             ref={uploadInputRef}
             className="panchayat-upload-input"
             type="file"
@@ -1626,13 +1658,15 @@ function PanchayatMode({ go, speak, language, t, action, showVoiceUnavailable, s
       <section className="manual-case-card">
         <h2>{t("manualCaseHeading")}</h2>
         <form className="manual-case-form" onSubmit={submitManualCase}>
-          <label htmlFor="manual-case-title">{t("manualCaseTitleLabel")}</label>
+          <label htmlFor={`${formIdPrefix}-manual-case-title`}>{t("manualCaseTitleLabel")}</label>
           <div className="manual-case-title-row">
             <input
-              id="manual-case-title"
+              id={`${formIdPrefix}-manual-case-title`}
+              name="caseTitle"
               value={manualTitle}
               onChange={(event) => setManualTitle(event.target.value)}
               placeholder={t("manualCaseTitlePlaceholder")}
+              autoComplete="off"
             />
             <button
               type="button"
@@ -1644,11 +1678,13 @@ function PanchayatMode({ go, speak, language, t, action, showVoiceUnavailable, s
               {manualRecognition.listening ? t("microphoneListening") : t("manualCaseVoiceTitle")}
             </button>
           </div>
-          <label htmlFor="manual-case-type">{t("manualCaseTypeLabel")}</label>
+          <label htmlFor={`${formIdPrefix}-manual-case-type`}>{t("manualCaseTypeLabel")}</label>
           <select
-            id="manual-case-type"
+            id={`${formIdPrefix}-manual-case-type`}
+            name="caseType"
             value={manualType}
             onChange={(event) => setManualType(event.target.value)}
+            autoComplete="off"
           >
             <option value="">{t("manualCaseTypePlaceholder")}</option>
             <option value="land">{t("letterTypeLand")}</option>
@@ -1658,20 +1694,24 @@ function PanchayatMode({ go, speak, language, t, action, showVoiceUnavailable, s
             <option value="bank">{t("letterTypeBank")}</option>
             <option value="other">{t("manualCaseOther")}</option>
           </select>
-          <label htmlFor="manual-case-deadline">{t("manualCaseDeadlineLabel")}</label>
+          <label htmlFor={`${formIdPrefix}-manual-case-deadline`}>{t("manualCaseDeadlineLabel")}</label>
           <input
-            id="manual-case-deadline"
+            id={`${formIdPrefix}-manual-case-deadline`}
+            name="caseDeadline"
             type="date"
             value={manualDeadline}
             onChange={(event) => setManualDeadline(event.target.value)}
+            autoComplete="off"
           />
-          <label htmlFor="manual-case-notes">{t("manualCaseNotesLabel")}</label>
+          <label htmlFor={`${formIdPrefix}-manual-case-notes`}>{t("manualCaseNotesLabel")}</label>
           <textarea
-            id="manual-case-notes"
+            id={`${formIdPrefix}-manual-case-notes`}
+            name="caseNotes"
             rows="3"
             value={manualNotes}
             onChange={(event) => setManualNotes(event.target.value)}
             placeholder={t("manualCaseNotesPlaceholder")}
+            autoComplete="off"
           />
           {!speechRecognitionSupported && <p className="speech-feedback">{t("microphoneUnavailable")}</p>}
           {manualVoiceError && <p className="speech-feedback" role="status">{t(manualVoiceError)}</p>}
@@ -1706,7 +1746,7 @@ function PanchayatMode({ go, speak, language, t, action, showVoiceUnavailable, s
           </div>
         ) : (
           <div className="panchayat-case-list">
-            {sortedCases.map((caseItem) => {
+            {sortedCases.map((caseItem, caseIndex) => {
               const procedure = getProcedure(caseItem.documentType, language);
               const procedureSteps = caseItem.procedureSteps?.[language] ?? procedure.steps;
               const caseDaysLeft = getDaysUntilDate(caseItem.deadline);
@@ -1818,7 +1858,7 @@ function PanchayatMode({ go, speak, language, t, action, showVoiceUnavailable, s
                     </div>
                   )}
                   {stepsOpen && (
-                    <div className="case-procedure-details" id={`case-steps-${caseItem.id}`}>
+                    <div className="case-procedure-details" id={`${formIdPrefix}-case-steps-${caseIndex}`}>
                       <h4>{t("caseProcedureTitle")}</h4>
                       {procedureSteps.length ? (
                         <ol>
@@ -1826,6 +1866,8 @@ function PanchayatMode({ go, speak, language, t, action, showVoiceUnavailable, s
                             <li key={`${caseItem.id}-${index}`}>
                               <label className="procedure-check-row">
                                 <input
+                                  id={`${formIdPrefix}-procedure-${caseIndex}-${index}`}
+                                  name={`procedureStep-${caseIndex}-${index}`}
                                   type="checkbox"
                                   checked={(caseItem.completedProcedureSteps ?? []).includes(index)}
                                   onChange={(event) => setProcedureStep(caseItem.id, index, event.target.checked)}

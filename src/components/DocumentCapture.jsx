@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import Skeleton from "./ui/Skeleton.jsx";
 
 const sampleLetters = [
@@ -16,6 +16,7 @@ export default function DocumentCapture({
   cameraEnabled = true,
   t,
 }) {
+  const photoInputId = useId();
   const videoRef = useRef(null);
   const streamRef = useRef(null);
   const [cameraReady, setCameraReady] = useState(false);
@@ -125,6 +126,8 @@ export default function DocumentCapture({
         <label className="button button-secondary gallery-button">
           <span aria-hidden="true">🖼️</span> {t("choosePhoto")}
           <input
+            id={photoInputId}
+            name="documentPhoto"
             type="file"
             accept="image/*"
             onChange={handlePhotoChange}
