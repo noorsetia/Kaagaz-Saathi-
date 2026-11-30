@@ -6,6 +6,10 @@ import IconButton from "./components/ui/IconButton.jsx";
 import Stepper from "./components/ui/Stepper.jsx";
 import Toast from "./components/ui/Toast.jsx";
 import SpeakingIndicator from "./components/SpeakingIndicator.jsx";
+import VoiceCommandAssistant, {
+  FirstVisitGuide,
+  HelpSheet,
+} from "./components/AssistantExperience.jsx";
 import { PanchayatCasesProvider } from "./contexts/PanchayatCasesContext.jsx";
 import LanguageSelector from "./i18n/LanguageSelector.jsx";
 import { useLanguage } from "./i18n/LanguageContext.jsx";
@@ -46,10 +50,20 @@ const nextScreenByScreen = {
   Reminder: "PanchayatMode",
 };
 
+function getSessionHighContrast() {
+  try {
+    return typeof window !== "undefined"
+      && window.sessionStorage.getItem("kaagaz-saathi-high-contrast") === "true";
+  } catch (error) {
+    console.error("Could not read the high-contrast session setting", error);
+    return false;
+  }
+}
+
 function AppContent() {
   const [screen, setScreen] = useState("Welcome");
   const [textScale, setTextScale] = useState(0);
-  const [highContrast, setHighContrast] = useState(false);
+  const [highContrast, setHighContrast] = useState(getSessionHighContrast);
   const [selectedDocumentId, setSelectedDocumentId] = useState(null);
   const [documentAnalysis, setDocumentAnalysis] = useState(null);
   const [userRole, setUserRole] = useState(null);
@@ -65,11 +79,17 @@ function AppContent() {
   const [demoStage, setDemoStage] = useState(null);
   const [offline, setOffline] = useState(() => !navigator.onLine);
   const [installPrompt, setInstallPrompt] = useState(null);
+  const [recentActivity, setRecentActivity] = useState([]);
+  const [guideOpen, setGuideOpen] = useState(true);
+  const [guideStep, setGuideStep] = useState(0);
+  const [helpOpen, setHelpOpen] = useState(false);
+  const [currentHour, setCurrentHour] = useState(() => new Date().getHours());
   const { language, t } = useLanguage();
   const speechIdRef = useRef(0);
   const demoRunRef = useRef({ active: false, id: 0 });
   const demoTimerRef = useRef(null);
   const toastTimerRef = useRef(null);
+  const guideSpeechStartedRef = useRef(false);
 
   useEffect(() => {
     window.document.documentElement.lang = language;
@@ -87,6 +107,19 @@ function AppContent() {
       window.removeEventListener("offline", updateNetworkState);
     };
   }, []);
+
+  useEffect(() => {
+    const timerId = window.setInterval(() => setCurrentHour(new Date().getHours()), 60_000);
+    return () => window.clearInterval(timerId);
+  }, []);
+
+  useEffect(() => {
+    try {
+      window.sessionStorage.setItem("kaagaz-saathi-high-contrast", String(highContrast));
+    } catch (error) {
+      console.error("Could not save the high-contrast session setting", error);
+    }
+  }, [highContrast]);
 
   useEffect(() => {
     const handleInstallPrompt = (event) => {
@@ -132,6 +165,30 @@ function AppContent() {
     stopSpeaking();
   }
 
+  function rememberResult(nextDocument) {
+    if (!nextDocument) return;
+    const text = nextDocument.text
+      ?? `${nextDocument.title ?? ""}\n${nextDocument.description ?? ""}`.trim();
+    const baseAnalysis = nextDocument.kind === "analysis"
+      ? nextDocument
+      : {
+        id: `catalog-${nextDocument.id}`,
+        kind: "analysis",
+        text,
+        displayTitle: nextDocument.title,
+      };
+    const analysis = {
+      ...baseAnalysis,
+      summary: baseAnalysis.summary ?? summarize(text),
+      fraud: baseAnalysis.fraud ?? fraudCheck(text),
+      imageUrl: null,
+    };
+    setRecentActivity((current) => [
+      { id: analysis.id, analysis },
+      ...current.filter((item) => item.id !== analysis.id),
+    ].slice(0, 4));
+  }
+
   function go(nextScreen, nextDocument = null, {
     keepDemo = false,
     saveAsCase = false,
@@ -139,6 +196,7 @@ function AppContent() {
     initialSampleFile = null,
   } = {}) {
     if (demoRunRef.current.active && !keepDemo) cancelDemo();
+    if (nextScreen === "Result" && nextDocument) rememberResult(nextDocument);
     setCaptureFlow(nextScreen === "Capture"
       ? { saveAsCase, initialImage, initialSampleFile }
       : { saveAsCase: false, initialImage: null, initialSampleFile: null });
@@ -168,6 +226,30 @@ function AppContent() {
       setDocumentAnalysis(null);
     }
     window.scrollTo(0, 0);
+  }
+
+  function runAction(intent) {
+    if (intent === "help") {
+      setHelpOpen(true);
+      return;
+    }
+    if (intent === "pendingWork") {
+      go("PanchayatMode", { action: "pendingWork" });
+      return;
+    }
+    if (intent === "sarpanch") {
+      setUserRole("sarpanch");
+      go("PanchayatMode");
+      return;
+    }
+    if (intent === "villager") setUserRole("villager");
+    if (intent === "letter" || intent === "villager" || intent === "scan") {
+      go("Capture");
+    } else if (intent === "form") {
+      go("Form");
+    } else if (intent === "reminder") {
+      go("Reminder");
+    }
   }
 
   function showVoiceUnavailable() {
@@ -239,6 +321,36 @@ function AppContent() {
   function speakTwice(text, localeKey = language, options = {}) {
     return speakWith(text, localeKey, options, browserSpeakTwice);
   }
+
+  function completeStep(onEnd, messageKey = "stepDone") {
+    showToast(messageKey);
+    speak(t("done"), language, { onEnd });
+  }
+
+  function skipGuide() {
+    stopSpeaking();
+    setGuideOpen(false);
+  }
+
+  function advanceGuide() {
+    const nextStep = guideStep + 1;
+    if (nextStep >= t("introSteps").length) {
+      completeStep(() => setGuideOpen(false));
+      return;
+    }
+    setGuideStep(nextStep);
+    completeStep(() => {
+      const step = t("introSteps")[nextStep];
+      speak(`${step.title}. ${step.description}`, language);
+    });
+  }
+
+  useEffect(() => {
+    if (!guideOpen || guideSpeechStartedRef.current) return;
+    guideSpeechStartedRef.current = true;
+    const step = t("introSteps")[0];
+    speak(`${step.title}. ${step.description}`, language);
+  }, [guideOpen]);
 
   function startSampleDemo() {
     cancelDemo();
@@ -321,6 +433,7 @@ function AppContent() {
       data-screen={screen}
       data-text-scale={textScale}
       data-contrast={highContrast ? "high" : "normal"}
+      data-speaking={activeSpeech ? "true" : "false"}
     >
       <header className="topbar">
         <Brand />
@@ -373,6 +486,7 @@ function AppContent() {
       </header>
       <div className="app-layout">
         <aside className="sidebar">
+          <Brand compact />
           <p className="sidebar-label">{t("sidebarLabel")}</p>
           <nav aria-label={t("navigationLabel")}>
             {navigation.map((item) => (
@@ -388,20 +502,26 @@ function AppContent() {
               </button>
             ))}
           </nav>
-          <div className="sidebar-help">
+          <button type="button" className="sidebar-help sidebar-help-button" onClick={() => setHelpOpen(true)}>
             <Icon name="chat" size={24} />
             <strong>{t("sidebarHelpTitle")}</strong>
             <small>{t("sidebarHelpText")}</small>
-            <button onClick={() => go("PanchayatMode")}>
+            <span className="sidebar-help-action">
               {t("sidebarHelpAction")} <Icon name="arrowRight" size={18} />
-            </button>
-          </div>
+            </span>
+          </button>
           <div className="sidebar-footer">{t("sidebarFooter")}</div>
         </aside>
         <main className="main-content">
           <div className="greeting-bar">
             <span className="greeting-dot" aria-hidden="true" />
-            {t("greeting")}
+            {t(screen === "Welcome"
+              ? currentHour < 12
+                ? "homeGreetingMorning"
+                : currentHour < 17
+                  ? "homeGreetingAfternoon"
+                  : "homeGreetingEvening"
+              : "greeting")}
             <span className="greeting-divider" aria-hidden="true">·</span>
             <span>{t("subtitle")}</span>
           </div>
@@ -434,6 +554,10 @@ function AppContent() {
                 saveAsCaseFlow={captureFlow.saveAsCase}
                 initialImage={captureFlow.initialImage}
                 initialSampleFile={captureFlow.initialSampleFile}
+                onStepComplete={completeStep}
+                onRunAction={runAction}
+                onHelp={() => setHelpOpen(true)}
+                recentActivity={recentActivity}
               />
             </Suspense>
           </div>
@@ -460,6 +584,25 @@ function AppContent() {
           if (demoStage) cancelDemo();
           setToast(null);
         }}
+      />
+      <FirstVisitGuide
+        open={guideOpen}
+        step={guideStep}
+        onSkip={skipGuide}
+        onNext={advanceGuide}
+        t={t}
+      />
+      <HelpSheet
+        open={helpOpen}
+        onClose={() => setHelpOpen(false)}
+        speak={speak}
+        language={language}
+        t={t}
+      />
+      <VoiceCommandAssistant
+        language={language}
+        t={t}
+        onCommand={runAction}
       />
       <nav className="mobile-nav" aria-label={t("mobileNavigationLabel")}>
         {navigation.map((item) => (

@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef, useState } from "react";
+import ActionCards from "../components/ActionCards.jsx";
 import DocumentCapture from "../components/DocumentCapture.jsx";
-import VoiceWelcome from "../components/VoiceWelcome.jsx";
 import { usePanchayatCases } from "../contexts/PanchayatCasesContext.jsx";
 import { supportsSpeechRecognition, useSpeechRecognition } from "../hooks/useSpeechRecognition.js";
 import { speechLocales } from "../i18n/strings.js";
@@ -46,29 +46,122 @@ function PageHeading({ eyebrow, title, description, onSpeak, t }) {
   );
 }
 
-function Welcome({ go, t, speak, showVoiceUnavailable, onDemo, onRoleSelect }) {
+function Welcome({
+  go,
+  t,
+  speak,
+  language,
+  onDemo,
+  onRunAction,
+  onHelp,
+  recentActivity,
+  onRoleSelect,
+}) {
+  const [tipIndex, setTipIndex] = useState(0);
+  const safetyTips = t("safetyTips");
+
+  useEffect(() => {
+    const timerId = window.setInterval(() => {
+      setTipIndex((current) => (current + 1) % safetyTips.length);
+    }, 9000);
+    return () => window.clearInterval(timerId);
+  }, [safetyTips.length]);
+
   return (
     <>
-      <VoiceWelcome
-        go={go}
-        speak={speak}
-        showVoiceUnavailable={showVoiceUnavailable}
-        onDemo={onDemo}
-        onRoleSelect={onRoleSelect}
-      />
-      <section className="task-section">
+      <section className="home-actions-section">
         <div className="section-heading">
-          <div><p className="eyebrow">{t("tasksEyebrow")}</p><h2>{t("taskPrompt")}</h2></div>
-          <button className="text-button" onClick={() => speak(`${t("taskPrompt")} ${t("welcomeDescription")}`)}>
+          <div>
+            <p className="eyebrow">{t("welcomeEyebrow")}</p>
+            <h1>{t("homeActionPrompt")}</h1>
+          </div>
+          <button
+            type="button"
+            className="text-button"
+            onClick={() => speak(t("homeActionPrompt"), language)}
+            aria-label={t("listenPage")}
+          >
             <Icon name="volume" size={20} /> {t("listen")}
           </button>
         </div>
-        <div className="task-grid">
-          <TaskCard icon="scan" title={t("capture")} detail={t("captureTaskDescription")} color="peach" onClick={() => go("Capture")} />
-          <TaskCard icon="reply" title={t("form")} detail={t("formTaskDescription")} color="mint" onClick={() => go("Form")} />
-          <TaskCard icon="calendar" title={t("reminder")} detail={t("reminderTaskDescription")} color="lavender" onClick={() => go("Reminder")} />
-          <TaskCard icon="village" title={t("panchayat")} detail={t("panchayatTaskDescription")} color="yellow" onClick={() => go("PanchayatMode")} />
+        <ActionCards t={t} onChoose={onRunAction} />
+      </section>
+      <section className="home-quick-actions" aria-label={t("navigationLabel")}>
+        <button type="button" onClick={() => {
+          onRoleSelect("sarpanch");
+          go("PanchayatMode");
+        }}>
+          <Icon name="village" size={20} />
+          <span>{t("panchayat")}</span>
+        </button>
+        <button type="button" onClick={onDemo}>
+          <Icon name="scan" size={20} />
+          <span>{t("demoButton")}</span>
+        </button>
+        <a
+          href={`https://wa.me/?text=${encodeURIComponent(`${t("shareInviteMessage")} ${window.location.origin}`)}`}
+          target="_blank"
+          rel="noreferrer"
+        >
+          <Icon name="share" size={20} />
+          <span>{t("shareApp")}</span>
+        </a>
+      </section>
+      <section className="recent-activity-section" aria-labelledby="recent-activity-title">
+        <div className="section-heading">
+          <h2 id="recent-activity-title">{t("recentActivityTitle")}</h2>
         </div>
+        {recentActivity.length ? (
+          <div className="recent-activity-strip">
+            {recentActivity.map((item) => {
+              const { analysis } = item;
+              const title = analysis.displayTitle ?? t(analysis.summary.whatKey);
+              const amount = analysis.summary.amounts?.[0]
+                ? formatAmount(analysis.summary.amounts[0], language, t("currencyRupees"))
+                : t("recentActivityMissing");
+              const deadline = analysis.summary.deadline
+                ? formatDate(analysis.summary.deadline, language, t("monthNames"))
+                : t("recentActivityMissing");
+              return (
+                <button
+                  type="button"
+                  className="recent-activity-card"
+                  key={item.id}
+                  onClick={() => go("Result", analysis)}
+                  aria-label={`${t("recentActivityOpen")}: ${title}. ${t(`fraudLevel${analysis.fraud.level[0].toUpperCase()}${analysis.fraud.level.slice(1)}`)}. ${t("recentActivityAmount")}: ${amount}. ${t("recentActivityDeadline")}: ${deadline}.`}
+                >
+                  <span className={`recent-safety-dot level-${analysis.fraud.level}`} aria-hidden="true" />
+                  <strong>{title}</strong>
+                  <span>{t("recentActivityAmount")}: {amount}</span>
+                  <span>{t("recentActivityDeadline")}: {deadline}</span>
+                </button>
+              );
+            })}
+          </div>
+        ) : (
+          <p className="recent-activity-empty">{t("recentActivityEmpty")}</p>
+        )}
+      </section>
+      <section className="safety-tips-card" aria-live="polite">
+        <div>
+          <p className="eyebrow">{t("safetyTipsTitle")}</p>
+          <p>{safetyTips[tipIndex]}</p>
+        </div>
+        <button
+          type="button"
+          className="text-button"
+          onClick={() => speak(safetyTips[tipIndex], language)}
+        >
+          <Icon name="volume" size={20} /> {t("listen")}
+        </button>
+      </section>
+      <section className="home-help-card">
+        <Icon name="chat" size={24} />
+        <div>
+          <strong>{t("sidebarHelpTitle")}</strong>
+          <p>{t("sidebarHelpText")}</p>
+        </div>
+        <button type="button" onClick={onHelp}>{t("sidebarHelpAction")}</button>
       </section>
       <div className="trust-note">
         <Icon name="shield" size={24} />
@@ -76,16 +169,6 @@ function Welcome({ go, t, speak, showVoiceUnavailable, onDemo, onRoleSelect }) {
         <Icon name="arrowRight" size={20} className="trust-arrow" />
       </div>
     </>
-  );
-}
-
-function TaskCard({ icon, title, detail, color, onClick }) {
-  return (
-    <button className="task-card" onClick={onClick}>
-      <span className={`task-icon ${color}`}><Icon name={icon} size={22} /></span>
-      <span className="task-card-copy"><strong>{title}</strong><small>{detail}</small></span>
-      <span className="card-arrow"><Icon name="arrowRight" size={20} /></span>
-    </button>
   );
 }
 
@@ -98,6 +181,7 @@ function Capture({
   saveAsCaseFlow = false,
   initialImage = null,
   initialSampleFile = null,
+  onStepComplete,
 }) {
   const searchInputId = useId();
   const [query, setQuery] = useState("");
@@ -132,6 +216,7 @@ function Capture({
   }, [recognition.error, t]);
 
   function showAnalysis(text, confidence, source, imageUrl = null) {
+    onStepComplete();
     go("Result", {
       kind: "analysis",
       id: `${source}-${Date.now()}`,
@@ -247,7 +332,7 @@ function Capture({
       <div className="document-list">
         {filtered.map((doc) => (
           <button key={doc.id} className="document-card" onClick={() => go("Result", doc)}>
-            <span className="document-icon" aria-hidden="true">{doc.icon}</span>
+            <span className="document-icon" aria-hidden="true"><Icon name={doc.icon} size={24} /></span>
             <span className="document-copy"><strong>{doc.title}</strong><small>{doc.description}</small></span>
             <span className="document-tag">{doc.tag}</span>
             <span className="card-arrow" aria-hidden="true">→</span>
@@ -260,10 +345,70 @@ function Capture({
   );
 }
 
+function getSpokenSentence(text, characterIndex) {
+  const sentences = [...text.matchAll(/[^.!?।]+[.!?।]*/gu)];
+  const sentence = sentences.find((match) => {
+    const start = match.index ?? 0;
+    return characterIndex >= start && characterIndex < start + match[0].length;
+  }) ?? sentences[0];
+  return sentence?.[0]?.trim() ?? text;
+}
+
+function getAmountParts(amount) {
+  const digitStarts = [0x0966, 0x0a66, 0x09e6, 0x0ae6, 0x0be6];
+  const asciiAmount = amount.replace(/[०-९੦-੯০-৯૦-૯௦-௯]/gu, (digit) => {
+    const codePoint = digit.codePointAt(0);
+    const start = digitStarts.find((digitStart) => codePoint >= digitStart && codePoint <= digitStart + 9);
+    return start === undefined ? digit : String(codePoint - start);
+  });
+  const match = asciiAmount.match(/\d[\d,]*(?:\.\d+)?/u);
+  if (!match) return null;
+  const value = Number(match[0].replaceAll(",", ""));
+  if (!Number.isFinite(value)) return null;
+  const index = match.index ?? 0;
+  return {
+    value,
+    fractionDigits: match[0].split(".")[1]?.length ?? 0,
+    prefix: amount.slice(0, index),
+    suffix: amount.slice(index + match[0].length),
+  };
+}
+
+function CountUp({ value, language, fractionDigits = 0 }) {
+  const [displayValue, setDisplayValue] = useState(0);
+
+  useEffect(() => {
+    if (window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) {
+      setDisplayValue(value);
+      return undefined;
+    }
+
+    let startTime;
+    let frameId;
+    const duration = 620;
+    const animate = (now) => {
+      startTime ??= now;
+      const progress = Math.min((now - startTime) / duration, 1);
+      setDisplayValue(value * (1 - (1 - progress) ** 3));
+      if (progress < 1) frameId = window.requestAnimationFrame(animate);
+    };
+    frameId = window.requestAnimationFrame(animate);
+    return () => window.cancelAnimationFrame(frameId);
+  }, [value]);
+
+  return new Intl.NumberFormat(`${language}-IN`, {
+    minimumFractionDigits: fractionDigits,
+    maximumFractionDigits: fractionDigits,
+  }).format(displayValue);
+}
+
 function AnalysisResult({ analysis, catalogDocument, go, language, userRole, speak, speakTwice, t, showToast }) {
   const { addCase } = usePanchayatCases();
   const [caseSaved, setCaseSaved] = useState(false);
   const [slowSpeech, setSlowSpeech] = useState(false);
+  const [showAllReasons, setShowAllReasons] = useState(false);
+  const [reasonsOpen, setReasonsOpen] = useState(false);
+  const [activeSentence, setActiveSentence] = useState("");
   const { fraud, summary } = analysis;
   const reasonKeys = orderFraudReasons(fraud.reasons);
   const reasons = reasonKeys.map((key) => explainOfficialTerms(t(key), language));
@@ -302,6 +447,11 @@ function AnalysisResult({ analysis, catalogDocument, go, language, userRole, spe
             ? t("countdownDayOverdue")
             : t("countdownDaysOverdue").replace("{count}", localizedDayCount);
 
+  function isSpeaking(text) {
+    const visibleSentence = activeSentence.replace(/[.!?।]+$/u, "");
+    return Boolean(visibleSentence && text.includes(visibleSentence));
+  }
+
   function saveAsCase() {
     if (caseSaved) return;
     addCase({
@@ -321,11 +471,19 @@ function AnalysisResult({ analysis, catalogDocument, go, language, userRole, spe
     if (index >= valuesToSpeak.length) return;
     speakTwice(valuesToSpeak[index], language, {
       rate,
-      onEnd: () => speakValues(index + 1, rate),
+      onBoundary: (event) => {
+        setActiveSentence(getSpokenSentence(valuesToSpeak[index], event.charIndex ?? 0));
+      },
+      onEnd: () => {
+        setActiveSentence("");
+        speakValues(index + 1, rate);
+      },
+      onUnavailable: () => setActiveSentence(""),
     });
   }
 
-  function readAnalysis(rate = slowSpeech ? 0.68 : 0.85) {
+  function readAnalysis(rate = slowSpeech ? 0.68 : 0.85, expandReasons = false) {
+    if (expandReasons && reasons.length) setReasonsOpen(true);
     const verdictAndReasons = fraud.level === "green"
       ? [t(signalKey), t("fraudGreen")]
       : [
@@ -340,8 +498,25 @@ function AnalysisResult({ analysis, catalogDocument, go, language, userRole, spe
       explainedSummaryHeading,
       spokenSummaryAction,
     ], t("sentenceSeparator"));
-    speak(analysisText, language, { rate, onEnd: () => speakValues(0, rate) });
+    setActiveSentence("");
+    speak(analysisText, language, {
+      rate,
+      onBoundary: (event) => {
+        setActiveSentence(getSpokenSentence(analysisText, event.charIndex ?? 0));
+      },
+      onEnd: () => {
+        setActiveSentence("");
+        speakValues(0, rate);
+      },
+      onUnavailable: () => setActiveSentence(""),
+    });
   }
+
+  useEffect(() => {
+    setShowAllReasons(false);
+    setReasonsOpen(false);
+    setActiveSentence("");
+  }, [analysis.id]);
 
   useEffect(() => {
     readAnalysis();
@@ -379,21 +554,45 @@ function AnalysisResult({ analysis, catalogDocument, go, language, userRole, spe
       )}
       <section className={`fraud-signal-card signal-${fraud.level}`} aria-live="polite">
         <span className="fraud-signal-icon" aria-hidden="true">
-          <Icon name={fraud.level === "red" || fraud.level === "yellow" ? "shield" : "check"} size={34} />
+          <Icon name={fraud.level === "red" || fraud.level === "yellow" ? "shield" : "check"} size={42} />
         </span>
         <div>
           <p className="eyebrow">{t("fraudSection")}</p>
-          <h1>{t(signalKey)}</h1>
-          <p className="fraud-verdict">{t(fraud.level === "green" ? "fraudGreen" : "fraudCaution")}</p>
-          <ul className="fraud-reasons">
-            {(reasons.length ? reasons : [t("fraudGreen")]).map((reason) => (
-              <li key={reason}>
-                <button type="button" className="fraud-reason-button" onClick={() => speak(reason, language)}>
-                  {reason}
+          <h1 className={isSpeaking(t(signalKey)) ? "is-speaking" : ""}>{t(signalKey)}</h1>
+          <p className={`fraud-verdict${isSpeaking(t(fraud.level === "green" ? "fraudGreen" : "fraudCaution")) ? " is-speaking" : ""}`}>
+            {t(fraud.level === "green" ? "fraudGreen" : "fraudCaution")}
+          </p>
+          {reasons.length > 0 && (
+            <details
+              className="fraud-reasons-disclosure"
+              open={reasonsOpen}
+              onToggle={(event) => setReasonsOpen(event.currentTarget.open)}
+            >
+              <summary>{t("resultWhy")}</summary>
+              <ul className="fraud-reasons">
+                {(showAllReasons ? reasons : reasons.slice(0, 3)).map((reason) => (
+                  <li key={reason}>
+                    <button
+                      type="button"
+                      className={`fraud-reason-button${isSpeaking(reason) ? " is-speaking" : ""}`}
+                      onClick={() => speak(reason, language)}
+                    >
+                      {reason}
+                    </button>
+                  </li>
+                ))}
+              </ul>
+              {reasons.length > 3 && (
+                <button
+                  type="button"
+                  className="show-reasons-button"
+                  onClick={() => setShowAllReasons((current) => !current)}
+                >
+                  {t(showAllReasons ? "resultShowFewer" : "resultShowAll")}
                 </button>
-              </li>
-            ))}
-          </ul>
+              )}
+            </details>
+          )}
         </div>
       </section>
 
@@ -409,30 +608,55 @@ function AnalysisResult({ analysis, catalogDocument, go, language, userRole, spe
         </p>
         <div className="analysis-action-summary">
           <h2>{t("summaryAction")}</h2>
-          <p>{explainOfficialTerms(t(summary.actionKey), language)}</p>
+          <p className={isSpeaking(explainOfficialTerms(t(summary.actionKey), language)) ? "is-speaking" : ""}>
+            {explainOfficialTerms(t(summary.actionKey), language)}
+          </p>
         </div>
         <div className="summary-metrics">
-          {summary.amounts.length > 0 && (
-            <div className="analysis-highlights summary-metric-card">
-              <h2>{t("amountsHeading")}</h2>
-              <div className="analysis-highlight-grid">
-                {localizedAmounts.map((amount) => <strong key={amount}>{amount}</strong>)}
-              </div>
+          <div className="analysis-highlights summary-metric-card">
+            <h2>{t("amountsHeading")}</h2>
+            <div className="analysis-highlight-grid">
+              {localizedAmounts.length
+                ? localizedAmounts.map((amount) => {
+                  const parts = getAmountParts(amount);
+                  return (
+                    <strong className={isSpeaking(amount) ? "is-speaking" : ""} key={amount}>
+                      {parts
+                        ? <>
+                          {parts.prefix}
+                          <CountUp value={parts.value} language={language} fractionDigits={parts.fractionDigits} />
+                          {parts.suffix}
+                        </>
+                        : amount}
+                    </strong>
+                  );
+                })
+                : <strong>—</strong>}
             </div>
-          )}
+          </div>
           <div className="analysis-highlights summary-metric-card">
             <h2>{t("summaryDeadline")}</h2>
             <div className="analysis-highlight-grid">
               {(localizedDates.length ? localizedDates : [t("noDateFound")]).map((date) => (
-                <strong key={date}>{date}</strong>
+                <strong className={isSpeaking(date) ? "is-speaking" : ""} key={date}>{date}</strong>
               ))}
             </div>
-            {countdownLabel && <Badge variant={urgency} className="deadline-countdown">{countdownLabel}</Badge>}
+          </div>
+          <div className={`analysis-highlights summary-metric-card summary-days-card${urgency ? ` urgency-${urgency}` : ""}`}>
+            <h2>{t("daysLeftStat")}</h2>
+            <strong className="summary-days-value">
+              {daysUntilDeadline === null
+                ? "—"
+                : <CountUp value={Math.abs(daysUntilDeadline)} language={language} />}
+            </strong>
+            {countdownLabel
+              ? <Badge variant={urgency} className="deadline-countdown">{countdownLabel}</Badge>
+              : <span className="summary-days-empty">{t("noDateFound")}</span>}
           </div>
         </div>
         <div className="analysis-listen-controls">
-          <Button type="button" variant="secondary" icon="volume" onClick={() => readAnalysis()}>
-            {t("listenAgain")}
+          <Button type="button" variant="secondary" icon="volume" onClick={() => readAnalysis(undefined, true)}>
+            {t("listen")}
           </Button>
           <Button
             type="button"
@@ -644,7 +868,7 @@ function Result({ go, documentId, analysis, language, userRole, speak, speakTwic
   );
 }
 
-function Form({ speak, language, t, showVoiceUnavailable, showToast }) {
+function Form({ speak, language, t, showVoiceUnavailable, showToast, onStepComplete }) {
   const answerInputId = useId();
   const confirmationInputId = useId();
   const [phase, setPhase] = useState("start");
@@ -698,13 +922,13 @@ function Form({ speak, language, t, showVoiceUnavailable, showToast }) {
     setDraft("");
     if (step === valueKeys.length - 1) {
       setPhase("complete");
-      speak(t("formDone"), language);
+      onStepComplete(() => speak(t("formDone"), language));
       return;
     }
     const nextStep = step + 1;
     setStep(nextStep);
     setPhase("capture");
-    speak(prompts[nextStep], language);
+    onStepComplete(() => speak(prompts[nextStep], language));
   }
 
   useEffect(() => {
@@ -943,7 +1167,7 @@ function Form({ speak, language, t, showVoiceUnavailable, showToast }) {
   );
 }
 
-function Reminder({ speak, language, t, showVoiceUnavailable, showToast }) {
+function Reminder({ speak, language, t, showVoiceUnavailable, showToast, onStepComplete }) {
   const reminderInputId = useId();
   const reminderConfirmationInputId = useId();
   const [saved, setSaved] = useState(null);
@@ -1106,7 +1330,7 @@ function Reminder({ speak, language, t, showVoiceUnavailable, showToast }) {
     };
     scheduleReminder(reminder);
     setSaved({ task: nextTask.trim(), date: nextDate, daysBefore: nextDaysBefore, triggerAt });
-    showToast("toastSaved");
+    onStepComplete(undefined, "reminderSaved");
   }
 
   async function confirmStep(isCorrect) {
@@ -1121,6 +1345,7 @@ function Reminder({ speak, language, t, showVoiceUnavailable, showToast }) {
       setStep("date");
       setDraft("");
       setPhase("input");
+      onStepComplete(() => speak(t("reminderDateLabel"), language));
       return;
     }
     if (step === "date") {
@@ -1128,6 +1353,7 @@ function Reminder({ speak, language, t, showVoiceUnavailable, showToast }) {
       setStep("days");
       setDraft("");
       setPhase("input");
+      onStepComplete(() => speak(t("reminderDaysBefore"), language));
       return;
     }
     const parsedDays = parseReminderLeadDays(draft);
@@ -1313,8 +1539,8 @@ function ApplicationDraft({
   language,
   speak,
   showVoiceUnavailable,
-  showToast,
   t,
+  onStepComplete,
   initialIssue = "",
   prefillToken = 0,
 }) {
@@ -1390,7 +1616,7 @@ function ApplicationDraft({
         },
       });
       pdf.save("kaagaz-saathi-villager-application.pdf");
-      showToast("toastDownloaded");
+      onStepComplete(undefined, "toastDownloaded");
     } catch (error) {
       console.error("Panchayat application PDF generation failed", error);
       setFormError(t("applicationPdfError"));
@@ -1453,8 +1679,9 @@ function ApplicationDraft({
   );
 }
 
-function PanchayatMode({ go, speak, language, t, action, showVoiceUnavailable, showToast }) {
+function PanchayatMode({ go, speak, language, t, action, showVoiceUnavailable, showToast, onStepComplete }) {
   const formIdPrefix = useId();
+  const serviceIcons = ["grain", "leader", "home", "water"];
   const services = t("panchayatServices");
   const documents = t("documents");
   const { cases, addCase, removeCase, setCaseStatus, setProcedureStep } = usePanchayatCases();
@@ -1542,7 +1769,7 @@ function PanchayatMode({ go, speak, language, t, action, showVoiceUnavailable, s
       setManualType("");
       setManualDeadline("");
       setManualNotes("");
-      showToast("caseSaved");
+      onStepComplete(undefined, "caseSaved");
     } catch (error) {
       const validationKeys = {
         "title-required": "manualCaseTitleRequired",
@@ -1750,9 +1977,29 @@ function PanchayatMode({ go, speak, language, t, action, showVoiceUnavailable, s
               const procedure = getProcedure(caseItem.documentType, language);
               const procedureSteps = caseItem.procedureSteps?.[language] ?? procedure.steps;
               const caseDaysLeft = getDaysUntilDate(caseItem.deadline);
+              const completedCount = (caseItem.completedProcedureSteps ?? [])
+                .filter((index) => index < procedureSteps.length).length;
+              const procedureProgress = procedureSteps.length
+                ? Math.round((completedCount / procedureSteps.length) * 100)
+                : 0;
+              const localizedCompletedCount = new Intl.NumberFormat(`${language}-IN`).format(completedCount);
+              const localizedProcedureCount = new Intl.NumberFormat(`${language}-IN`).format(procedureSteps.length);
+              const procedureProgressLabel = t("caseProcedureProgress")
+                .replace("{done}", localizedCompletedCount)
+                .replace("{total}", localizedProcedureCount);
+              const urgencyClass = caseItem.status === "done"
+                ? "done"
+                : caseDaysLeft === null
+                  ? "undated"
+                  : caseDaysLeft < 0
+                    ? "overdue"
+                    : caseDaysLeft <= 3 ? "soon" : "later";
               const stepsOpen = expandedCaseIds.has(caseItem.id);
               return (
-                <article className="panchayat-case-card" key={caseItem.id}>
+                <article
+                  className={`panchayat-case-card case-urgency-${urgencyClass}${caseItem.status === "done" ? " case-celebrated" : ""}`}
+                  key={caseItem.id}
+                >
                   <div className="case-card-heading">
                     <div>
                       <p className="eyebrow">{caseTypeLabel(caseItem.documentType)}</p>
@@ -1760,6 +2007,9 @@ function PanchayatMode({ go, speak, language, t, action, showVoiceUnavailable, s
                     </div>
                     <div className="case-card-badges">
                       {caseItem.demo && <Badge variant="neutral">{t("demoBadge")}</Badge>}
+                      {caseItem.status === "done" && (
+                        <span className="case-done-burst" aria-hidden="true"><Icon name="check" size={18} /></span>
+                      )}
                       <span className={`case-status-badge case-status-${caseItem.status}`}>
                         {t(caseItem.status === "pending" ? "caseStatusPending" : "caseStatusDone")}
                       </span>
@@ -1790,6 +2040,22 @@ function PanchayatMode({ go, speak, language, t, action, showVoiceUnavailable, s
                             new Intl.NumberFormat(`${language}-IN`).format(caseDaysLeft),
                           )}
                     </Badge>
+                  )}
+                  {procedureSteps.length > 0 && (
+                    <div className="case-procedure-progress">
+                      <span>
+                        {procedureProgressLabel}
+                      </span>
+                      <div
+                        role="progressbar"
+                        aria-label={procedureProgressLabel}
+                        aria-valuemin={0}
+                        aria-valuemax={100}
+                        aria-valuenow={procedureProgress}
+                      >
+                        <span style={{ width: `${procedureProgress}%` }} />
+                      </div>
+                    </div>
                   )}
                   <div className="case-card-actions">
                     <button
@@ -1870,7 +2136,10 @@ function PanchayatMode({ go, speak, language, t, action, showVoiceUnavailable, s
                                   name={`procedureStep-${caseIndex}-${index}`}
                                   type="checkbox"
                                   checked={(caseItem.completedProcedureSteps ?? []).includes(index)}
-                                  onChange={(event) => setProcedureStep(caseItem.id, index, event.target.checked)}
+                                  onChange={(event) => {
+                                    setProcedureStep(caseItem.id, index, event.target.checked);
+                                    if (event.target.checked) onStepComplete();
+                                  }}
                                 />
                                 <span>{t("procedureStepDone").replace("{step}", String(index + 1))}</span>
                               </label>
@@ -1896,15 +2165,17 @@ function PanchayatMode({ go, speak, language, t, action, showVoiceUnavailable, s
         language={language}
         speak={speak}
         showVoiceUnavailable={showVoiceUnavailable}
-        showToast={showToast}
         t={t}
+        onStepComplete={onStepComplete}
         initialIssue={applicationPrefill.issue}
         prefillToken={applicationPrefill.token}
       />
       <div className="service-list">
         {services.map(([title, detail], index) => (
           <button key={title} className="service-card" onClick={() => go("Result", documents[index % documents.length])}>
-            <span className="service-icon" aria-hidden="true">{["🌾", "👵", "🏠", "💧"][index]}</span>
+            <span className="service-icon" aria-hidden="true">
+              <Icon name={serviceIcons[index] ?? "reply"} size={24} />
+            </span>
             <span className="document-copy"><strong>{title}</strong><small>{detail}</small></span>
             <span className="card-arrow" aria-hidden="true">→</span>
           </button>
@@ -1918,14 +2189,27 @@ function PanchayatMode({ go, speak, language, t, action, showVoiceUnavailable, s
   );
 }
 
-export function WelcomeScreen({ go, t, speak, showVoiceUnavailable, onDemo, onRoleSelect }) {
+export function WelcomeScreen({
+  go,
+  t,
+  speak,
+  language,
+  onDemo,
+  onRunAction,
+  onHelp,
+  recentActivity,
+  onRoleSelect,
+}) {
   return (
     <Welcome
       go={go}
       t={t}
       speak={speak}
-      showVoiceUnavailable={showVoiceUnavailable}
+      language={language}
       onDemo={onDemo}
+      onRunAction={onRunAction}
+      onHelp={onHelp}
+      recentActivity={recentActivity}
       onRoleSelect={onRoleSelect}
     />
   );
@@ -1940,6 +2224,7 @@ export function CaptureScreen({
   saveAsCaseFlow,
   initialImage,
   initialSampleFile,
+  onStepComplete,
 }) {
   return (
     <Capture
@@ -1951,6 +2236,7 @@ export function CaptureScreen({
       saveAsCaseFlow={saveAsCaseFlow}
       initialImage={initialImage}
       initialSampleFile={initialSampleFile}
+      onStepComplete={onStepComplete}
     />
   );
 }
@@ -1981,15 +2267,42 @@ export function ResultScreen({
   );
 }
 
-export function FormScreen({ speak, language, t, showVoiceUnavailable, showToast }) {
-  return <Form speak={speak} language={language} t={t} showVoiceUnavailable={showVoiceUnavailable} showToast={showToast} />;
+export function FormScreen({ speak, language, t, showVoiceUnavailable, showToast, onStepComplete }) {
+  return (
+    <Form
+      speak={speak}
+      language={language}
+      t={t}
+      showVoiceUnavailable={showVoiceUnavailable}
+      showToast={showToast}
+      onStepComplete={onStepComplete}
+    />
+  );
 }
 
-export function ReminderScreen({ speak, language, t, showVoiceUnavailable, showToast }) {
-  return <Reminder speak={speak} language={language} t={t} showVoiceUnavailable={showVoiceUnavailable} showToast={showToast} />;
+export function ReminderScreen({ speak, language, t, showVoiceUnavailable, showToast, onStepComplete }) {
+  return (
+    <Reminder
+      speak={speak}
+      language={language}
+      t={t}
+      showVoiceUnavailable={showVoiceUnavailable}
+      showToast={showToast}
+      onStepComplete={onStepComplete}
+    />
+  );
 }
 
-export function PanchayatModeScreen({ go, speak, language, t, panchayatAction, showVoiceUnavailable, showToast }) {
+export function PanchayatModeScreen({
+  go,
+  speak,
+  language,
+  t,
+  panchayatAction,
+  showVoiceUnavailable,
+  showToast,
+  onStepComplete,
+}) {
   return (
     <PanchayatMode
       go={go}
@@ -1999,6 +2312,7 @@ export function PanchayatModeScreen({ go, speak, language, t, panchayatAction, s
       action={panchayatAction}
       showVoiceUnavailable={showVoiceUnavailable}
       showToast={showToast}
+      onStepComplete={onStepComplete}
     />
   );
 }

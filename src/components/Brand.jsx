@@ -5,7 +5,13 @@ export default function Brand({ compact = false }) {
 
   return (
     <a className={`brand${compact ? " brand-compact" : ""}`} href="#" aria-label={t("brandHome")}>
-      <span className="brand-mark" aria-hidden="true">{t("brandMark")}</span>
+      <img
+        className="brand-mark"
+        src="/icons/logo-mark.svg"
+        width={40}
+        height={40}
+        alt={t("brandLogoAlt")}
+      />
       <span className="brand-name">{t("brandName")}</span>
     </a>
   );

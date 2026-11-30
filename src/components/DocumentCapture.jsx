@@ -138,10 +138,16 @@ export default function DocumentCapture({
 
       {reading && (
         <div className="reading-status" role="status" aria-live="polite">
-          <span className="reading-spinner" aria-hidden="true" />
+          <span className="reading-progress-ring" style={{ "--ocr-progress": `${Math.round(progress * 100)}%` }} aria-hidden="true">
+            {Math.round(progress * 100)}%
+          </span>
           <span>{t("reading")}</span>
           <strong>{t("ocrProgress").replace("{percent}", String(Math.round(progress * 100)))}</strong>
-          <Skeleton height="8px" rounded />
+          <div className="reading-skeletons" aria-hidden="true">
+            <Skeleton width="92%" height="12px" />
+            <Skeleton width="78%" height="12px" />
+            <Skeleton width="56%" height="12px" />
+          </div>
           <progress max="100" value={Math.round(progress * 100)} aria-label={t("reading")} />
         </div>
       )}

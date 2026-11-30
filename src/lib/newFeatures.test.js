@@ -249,6 +249,140 @@ test("the spoken pending-work intent is recognized", () => {
   assert.equal(matchIntent("ਮੇਰੇ ਬਾਕੀ ਕੰਮ").intent, "pendingWork");
 });
 
+test("the home voice commands are recognized in English and Indian scripts", () => {
+  for (const [phrase, expected] of [
+    ["scan a letter", "scan"],
+    ["fill the form", "form"],
+    ["remind me", "reminder"],
+    ["help", "help"],
+    ["चिट्ठी स्कैन करें", "scan"],
+    ["पत्र तपासा", "scan"],
+    ["ચિઠ્ઠી તપાસો", "scan"],
+    ["கடிதத்தைச் சரிபார்க்கவும்", "scan"],
+    ["ਫਾਰਮ ਭਰੋ", "form"],
+    ["મને યાદ કરાવો", "reminder"],
+    ["সাহায্য", "help"],
+    ["எனக்கு உதவி வேண்டும்", "help"],
+  ]) {
+    assert.equal(matchIntent(phrase).intent, expected);
+    assert.ok(matchIntent(phrase).confidence >= 0.72);
+  }
+});
+
+test("the new home and assistant copy is translated in all supported scripts", () => {
+  const keys = [
+    "homeGreetingMorning",
+    "homeGreetingAfternoon",
+    "homeGreetingEvening",
+    "homeActionPrompt",
+    "homeActionScan",
+    "homeActionScanHint",
+    "homeActionSafety",
+    "homeActionSafetyHint",
+    "homeActionForm",
+    "homeActionFormHint",
+    "homeActionReminder",
+    "homeActionReminderHint",
+    "shareApp",
+    "shareInviteMessage",
+    "recentActivityTitle",
+    "recentActivityEmpty",
+    "recentActivityAmount",
+    "recentActivityDeadline",
+    "recentActivityMissing",
+    "recentActivityOpen",
+    "safetyTipsTitle",
+    "safetyTips",
+    "introTitle",
+    "introSteps",
+    "introSkip",
+    "introNext",
+    "introFinish",
+    "voiceCommandTitle",
+    "voiceCommandPrompt",
+    "voiceCommandExamples",
+    "voiceCommandStart",
+    "voiceCommandFallbackTitle",
+    "voiceCommandFallbackHint",
+    "voiceCommandUnclear",
+    "helpVoiceTitle",
+    "helpVoiceText",
+    "helpQuestionsTitle",
+    "helpQuestions",
+    "helpContactsTitle",
+    "helpContacts",
+    "done",
+    "stepDone",
+  ];
+  const collectStrings = (value) => {
+    if (typeof value === "string") return [value];
+    if (Array.isArray(value)) return value.flatMap(collectStrings);
+    if (value && typeof value === "object") return Object.values(value).flatMap(collectStrings);
+    return [];
+  };
+
+  for (const locale of ["hi", "pa", "en", "mr", "gu", "bn", "ta"]) {
+    for (const key of keys) {
+      const copy = collectStrings(strings[locale][key]);
+      assert.ok(copy.length, `${locale}/${key} is missing`);
+      for (const value of copy) {
+        assert.ok(value.trim(), `${locale}/${key} contains empty copy`);
+        if (locale !== "en") {
+          assert.doesNotMatch(value, /[A-Za-z]/u, `${locale}/${key} contains Latin-script copy`);
+        }
+      }
+    }
+  }
+});
+
+test("result and case progress labels are translated and document icons use SVG names", () => {
+  for (const locale of ["hi", "pa", "en", "mr", "gu", "bn", "ta"]) {
+    for (const key of [
+      "resultWhy",
+      "resultShowAll",
+      "resultShowFewer",
+      "daysLeftStat",
+      "caseProcedureProgress",
+    ]) {
+      const value = strings[locale][key];
+      assert.ok(value, `${locale}/${key} is missing`);
+      if (locale !== "en") {
+        assert.doesNotMatch(
+          value.replace(/\{[^}]+\}/gu, ""),
+          /[A-Za-z]/u,
+          `${locale}/${key} contains Latin-script copy`,
+        );
+      }
+    }
+
+    assert.equal(strings[locale].documents.find(({ id }) => id === "ration").icon, "grain");
+    assert.equal(strings[locale].documents.find(({ id }) => id === "pension").icon, "leader");
+  }
+});
+
+test("the brand mark has localized alt text and is used by PWA icon assets", async () => {
+  for (const locale of ["hi", "pa", "en", "mr", "gu", "bn", "ta"]) {
+    assert.ok(strings[locale].brandLogoAlt, `${locale}/brandLogoAlt is missing`);
+  }
+
+  const logoMark = await readFile(new URL("../../public/icons/logo-mark.svg", import.meta.url), "utf8");
+  const [favicon, icon192, icon512, manifestText] = await Promise.all([
+    readFile(new URL("../../public/favicon.svg", import.meta.url), "utf8"),
+    readFile(new URL("../../public/icons/icon-192.svg", import.meta.url), "utf8"),
+    readFile(new URL("../../public/icons/icon-512.svg", import.meta.url), "utf8"),
+    readFile(new URL("../../public/manifest.webmanifest", import.meta.url), "utf8"),
+  ]);
+  const removeMetadata = (svg) => svg.replace(/<metadata>[\s\S]*<\/metadata>/u, "").trim();
+
+  assert.equal(removeMetadata(favicon), removeMetadata(logoMark));
+  assert.equal(icon192, logoMark);
+  assert.equal(icon512, logoMark);
+  assert.deepEqual(JSON.parse(manifestText).icons.map(({ src, purpose }) => [src, purpose]), [
+    ["/icons/icon-192.svg", "any"],
+    ["/icons/icon-512.svg", "any"],
+  ]);
+});
+
 test("reminder lead times accept localized digits and spoken options", () => {
   for (const [spoken, expected] of [
     ["1", 1], ["३", 3], ["੭", 7], ["ત્રણ દિવસ", 3], ["তিন দিন", 3],
