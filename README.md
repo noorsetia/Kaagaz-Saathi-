@@ -1,136 +1,192 @@
 # Kaagaz Saathi
 
-> **Project pitch:** Kaagaz Saathi is a voice-first, offline-friendly guide to official paperwork in India. It helps people understand a letter in their own language, spot warning signs, and decide what to do next—without an account, API key, or document upload.
+<p align="center">
+  <img src="public/icons/logo-mark.svg" alt="Kaagaz Saathi logo" width="96">
+</p>
 
-Kaagaz Saathi is a mobile-first, voice-first assistant that helps people in India understand official paperwork in simple language. The interface is available in Hindi, Punjabi, English, Marathi, Gujarati, Bengali, and Tamil. Document analysis runs locally in the browser and does not require an API key, account, or `.env` file.
+**Voice-first assistant that explains official paperwork to low-literacy users in India and warns them about suspicious documents**
 
-## Feature highlights
+[![CI](https://github.com/noorsetia/Kaagaz-Saathi-/actions/workflows/ci.yml/badge.svg)](https://github.com/noorsetia/Kaagaz-Saathi-/actions/workflows/ci.yml)
 
-- **Start in a familiar language:** choose from seven Indian languages, then use speech where the browser supports it or continue with touch and typing.
-- **Understand a letter safely:** capture a document, choose a photo, or use one of the bundled samples; local OCR, rule-based fraud checks, and a short summary work without an AI service.
-- **Take the next step:** prepare a reply PDF, create a calendar reminder, share a reviewed summary, or save a case for Panchayat follow-up.
-- **Keep personal details on the device:** forms, reminders, and cases stay in page memory and are cleared when the page is closed or refreshed.
-
-| Welcome | Sample analysis | Panchayat dashboard |
+| Live demo | Demo video | Pitch deck |
 | --- | --- | --- |
-| ![Kaagaz Saathi welcome screen with language selector and voice-first navigation](docs/screenshots/welcome.png) | ![Sample bank letter analysis with fraud warning and summary](docs/screenshots/result.png) | ![Panchayat dashboard with case counts and application draft](docs/screenshots/panchayat.png) |
+| [https://kaagaz-saathi-e7tb.onrender.com](https://kaagaz-saathi-e7tb.onrender.com) | <PASTE YOUTUBE LINK> | <PASTE DECK LINK OR FILE PATH> |
 
-## Try it in 60 seconds
+## The problem and who it is for
 
-1. Start the app with `docker compose up --build` and open [http://localhost:3000](http://localhost:3000).
-2. Select your language, then choose **Scan**. No camera or microphone permission is needed for the demo.
-3. Try the **bank**, **electricity**, and **land** sample letters. Each opens the local OCR/rule-based analysis flow.
-4. Review the signal, reasons, amount, and deadline. Try a follow-up question or open **Reply**, **Reminders**, or **Panchayat**.
+Government and bank letters are often difficult to understand quickly. Small print, official terms, deadlines and requests for payment or personal details can lead to missed work or fraud. Kaagaz Saathi explains the letter in the user's language and shows what to do next.
 
-## Architecture
-
-```mermaid
-flowchart LR
-    Person[Person using phone] --> UI[React interface and seven locale dictionaries]
-    UI --> Input[Camera, gallery, sample letters, voice or typing]
-    Input --> OCR[Tesseract.js in browser]
-    OCR --> Rules[Local fraud rules and summary extraction]
-    Rules --> Result[Translated result and spoken guidance]
-    Result --> Actions[Reply PDF, ICS reminder, WhatsApp link, Panchayat case]
-    Browser[Web Speech API when available] <--> UI
-    SW[Service worker and cached app shell/OCR data] <--> UI
-    Future[Future opt-in cloud speech or LLM] -. not currently connected .-> UI
-```
-
-## What it depends on and what happens if it fails
-
-| Capability | Dependency and current behavior | If it is unavailable | Cost notes |
-| --- | --- | --- | --- |
-| Voice input/output | Browser Web Speech APIs and installed system voices; voice is an enhancement, not a requirement. | Keep using the translated text, buttons, and typing fallback. | No per-use API fee; browser and device support vary. |
-| Document OCR | Tesseract.js, bundled WebAssembly runtime, and English/Hindi/Punjabi language data run locally in the browser. | Show an OCR error and retain the sample/gallery/manual paths; if bundled initialization fails, the app may try its CDN fallback, which needs internet. | No per-document API fee; the bundled models increase download size and use device CPU/memory. |
-| Reply/application PDF | jsPDF is loaded only when a PDF is requested; local Noto Sans font files support Indian scripts. | Show a translated error; entered values remain available in the open page so the user can retry or use the WhatsApp summary. | No per-document API fee; font and PDF code add download size. |
-| Future cloud speech/LLM | Planned only; no cloud speech or LLM request is currently connected. | Current browser speech, OCR, rules, and translated guidance remain the implemented paths. | If added, cost would depend on provider, audio minutes or tokens, and usage. It would require explicit consent, privacy review, and a documented budget/limit before sending content off-device. |
+It is designed for villagers and village leaders, including sarpanches, panchayat members and lambardars. Women are highlighted as a priority: the interface makes it possible to scan, ask, listen and act without relying on someone else to read a letter.
 
 ## Features
 
-- Choose Hindi, Punjabi, English, Marathi, Gujarati, Bengali, or Tamil; supported spoken scripts can switch the interface language.
-- Install the app from a supported browser and reopen the cached app shell offline.
-- Ask for help by voice or touch controls, with text entry available as a fallback.
-- Capture a document with the rear camera, select a photo, or try one of three sample letters.
-- Read English, Hindi, and Punjabi printed text in the browser, then see a rule-based fraud signal, extracted amounts/dates, and a short summary.
-- Fill a reply form, create a Unicode PDF, share a reviewed summary through WhatsApp, and export a calendar reminder.
-- Save scanned documents as Panchayat cases, add cases manually, or load clearly marked demo cases; review procedures, track pending/done status, and draft villager applications from a case.
-- Keep personal form data, reminders, and Panchayat cases in page memory only. The app does not upload documents or persist personal data.
+- **Seven UI languages:** Hindi, Punjabi, English, Marathi, Gujarati, Bengali and Tamil. Language selection and script-based language detection are implemented in `src/i18n/strings.js` and `src/lib/detectLanguage.js`.
+- **Voice and spoken replies:** the Web Speech API supports voice input and speech synthesis, with confidence filtering and tap or typed fallbacks. Recognition locales cover all seven UI languages.
+- **Camera and gallery capture:** photos can be taken with the camera or selected from the gallery. In-browser OCR uses Tesseract.js.
+- **OCR language support:** English, Hindi and Punjabi. These are the bundled OCR trained-data languages.
+- **Fraud signals:** Green, Yellow and Red results with visible reasons based on local rules.
+- **Plain-language summary:** extracted amount, deadline, document type and recommended next action.
+- **Follow-up questions:** the app answers common questions about the displayed summary.
+- **Reply form:** a voice-led form has confirmation before values are accepted and creates a PDF.
+- **PDF generation:** jsPDF and bundled fonts support reply and Panchayat application PDFs, including Hindi and Punjabi fonts.
+- **Sharing and reminders:** WhatsApp share links and downloadable `.ics` calendar reminders are included.
+- **Panchayat Mode:** save and manage cases, track procedure checklist steps and prepare application drafts.
+- **Installability and offline shell:** the PWA manifest, service worker and cached app assets support installation and offline reopening of the shell.
 
-## Run from a clean clone
+The project is designed to extend to all 22 scheduled Indian languages, but the current interface and complete built-in dictionaries contain seven languages.
 
-Docker is the simplest option and does not need Node.js on the host:
+## Screenshots
+
+| Welcome | Result | Panchayat |
+| --- | --- | --- |
+| ![Welcome screen](docs/screenshots/welcome.png) | ![Result screen](docs/screenshots/result.png) | ![Panchayat screen](docs/screenshots/panchayat.png) |
+
+## Try it in 60 seconds
+
+1. Start the app and open the Home/Welcome screen. Choose one of the seven languages.
+2. Open **Scan** and choose a sample letter. The real bundled samples are:
+   - `public/samples/bank-letter.txt`
+   - `public/samples/land-record.txt`
+   - `public/samples/electricity-notice.txt`
+3. **Bank letter:** judge should see a **Red** fraud signal because the text contains an OTP request, urgency and a request to send a fee.
+4. **Land record:** judge should see a **Yellow** fraud signal because it asks for signatures and relates to land transfer or mortgage.
+5. **Electricity notice:** judge should see a **Red** fraud signal because it mentions a fee and a 24-hour threat to cut the connection.
+6. To check a **Green** result, scan or paste ordinary notice text that matches none of the app's Yellow or Red warning rules. There is no dedicated Green sample in `public/samples`.
+
+## Run with Docker
+
+This is the required container setup:
 
 ```sh
-git clone https://github.com/noorsetia/Kaagaz-Saathi-.git
-cd Kaagaz-Saathi-
 docker compose up --build
 ```
 
-Open [http://localhost:3000](http://localhost:3000). No `.env` file or secret key is needed. Stop the service with `Ctrl+C`; use `docker compose down` to remove its container.
+Open [http://localhost:3000](http://localhost:3000).
 
-To run locally with Node.js 20 or newer:
+Check the container health endpoint at [http://localhost:3000/healthz](http://localhost:3000/healthz). It returns `ok`.
+
+Stop the app with:
 
 ```sh
-git clone https://github.com/noorsetia/Kaagaz-Saathi-.git
-cd Kaagaz-Saathi-
+docker compose down
+```
+
+The app works from a clean clone with no `.env` file.
+
+## Environment variables and API keys
+
+| Variable | Required | Purpose | Default behaviour |
+| --- | --- | --- | --- |
+| `VITE_AI_API_KEY` | No | Example variable in `.env.example`; no AI request is implemented. | `hasAiApiKey` is false when it is empty or absent, and local analysis continues. |
+| `BASE_URL` | No | Vite built-in. Used for public assets, Tesseract files, fonts and the service-worker path. | Vite supplies `/` for normal deployments or the configured base path. |
+| `PROD` | No | Vite built-in. Used to register the service worker only in a production build. | Development builds do not register the service worker. |
+
+**No API key is required. The optional `VITE_AI_API_KEY` is not used for any request; when empty the app shows a 'key not set' message and keeps working with local rules.**
+
+Vite variables are baked into the browser bundle at build time. They must never hold secrets in a public app.
+
+## Run without Docker
+
+```sh
 npm ci
 npm run dev
-```
-
-Open the local URL printed by Vite. Run the tests and production build with:
-
-```sh
 npm test
 npm run build
-npm run preview
 ```
 
-An optional `.env` is not required. The example API-key variable is intentionally unused: the AI explainer is not connected, and all current analysis uses local rules.
+Use Node.js 20 or newer.
 
-## Tech stack
+## Tech stack and architecture
 
-- React 18 and Vite 6, written in JavaScript.
-- Web Speech API for browser speech recognition and speech synthesis where supported.
-- Tesseract.js with bundled English, Hindi, and Punjabi language data for client-side OCR.
-- jsPDF and bundled Noto Sans fonts for Unicode reply/application PDFs.
-- Nginx Alpine for the Docker production image, including SPA route fallback, gzip compression, and long-lived static asset caching.
-- Vitest for unit tests.
-- Web app manifest and a service worker for installability, offline app-shell support, and cached OCR language files.
+- React 18
+- Vite
+- Tesseract.js
+- jsPDF
+- Web Speech API
+- nginx
+- Docker
+- Vitest
 
-## How the requirements are met
+```mermaid
+flowchart LR
+    User[Voice or tap input] --> Capture[Camera or gallery capture]
+    User --> Type[Typed or touch fallback]
+    Capture --> OCR[Tesseract.js OCR]
+    Type --> Summary[Local summary and fraud check]
+    OCR --> Fraud[Fraud check]
+    Fraud --> Summary
+    Summary --> Reply[Reply form]
+    Reply --> PDF[jsPDF]
+    Summary --> Reminder[.ics reminder]
+    Summary --> Case[Panchayat case]
+```
 
-| Requirement | Implementation |
-| --- | --- |
-| Recover from render failures | A React Error Boundary logs rendering errors and presents a translated reload screen rather than leaving a blank root. |
-| Mobile usability | Mobile styles use 56px minimum controls and larger body copy. The layout is checked at 360px for horizontal overflow and undersized interactive targets. |
-| Hindi and Punjabi UI | Visible interface copy is in the locale dictionaries; the Hindi and Punjabi strings and procedure text avoid Latin-script copy. OCR text remains as printed on the source document. |
-| Automated tests | `npm test` runs Vitest. Tests cover fraud signals, summary extraction, script-based language detection, and spoken intents in three or more sample cases each. |
-| Fast initial load | Screen components use `React.lazy`; OCR and PDF modules load only when those features are used. Fonts are local with `font-display: swap`; Vite minifies bundles and Nginx compresses responses. OCR language files are prefetched after the app becomes idle. |
-| Install and offline shell | `public/manifest.webmanifest`, scalable 192px/512px SVG icons, and `public/sw.js` provide installation and app-shell caching. The service worker also caches sample letters, runtime assets, and OCR language files. |
-| Accessible interactions | The layout uses named landmarks, keyboard-native controls, visible focus rings, translated accessible labels, live result announcements, and a screen-reader summary on the Result screen. |
-| No-key startup | No API calls are required to render the app, switch languages, open a sample, or use local rule-based document analysis. |
-| More than 300 lines of project code | Application behavior is implemented in the `src/` modules and screens; template boilerplate is not used. |
+## Dependencies, risks and fallbacks
 
-## Document reading and privacy
+| Dependency | What it does | Cost or availability risk | Fallback |
+| --- | --- | --- | --- |
+| Browser Web Speech API | Speech recognition and spoken replies | Depends on browser support and Google's speech service on Android Chrome; speech recognition needs internet and may fail in in-app browsers. | Tap and typed input remain usable. |
+| Tesseract.js OCR | Reads printed text in the browser | Free, but weaker on handwriting and Indic scripts. Model and worker downloads use bandwidth and device storage. | Use bundled sample letters or enter amount and date manually. |
+| jsPDF and bundled Noto fonts | Creates reply and application PDFs with Unicode text | Free; PDF code and font files add download size and generation time. | Continue with the entered form values or WhatsApp summary. |
+| Render free hosting | Hosts the public live demo | A free instance can sleep after inactivity. | Run the app locally with Docker. |
+| Future paid cloud speech or LLM | Could improve dialect recognition and explanations | Added provider fees, possible per-minute or per-token charges, and off-device privacy requirements. | Keep the rule engine, local OCR and browser Web Speech API first. |
+| Future WhatsApp Business API | Could provide a voice-note intake channel | Per-conversation charges may apply; approval and policy requirements are service-dependent. | Continue with direct WhatsApp links and local app flows. |
 
-Camera access requires HTTPS or localhost and user permission. Gallery selection and sample letters work without camera access. The service worker caches the app shell and sample letters; OCR language data is prefetched after the first page becomes idle, while Tesseract worker assets are cached when requested. Allow the initial page to stay online long enough for that background cache to finish before relying on offline OCR. If bundled OCR assets fail to initialize, the app attempts the default CDN and reports an error if it cannot connect.
+Cost should be controlled with caching, the local rule engine before paid calls, explicit usage limits and provider usage caps.
 
-OCR, summaries, and fraud signals are best-effort assistance, not legal, financial, or official determinations. Printed text, image quality, and OCR accuracy affect results. Review the original letter and confirm suspicious requests with the official bank or local office. Panchayat procedures and timelines are general guidance and must be confirmed locally.
+## Rollout and go-to-market
 
-The browser speech APIs and available voices vary by browser, operating system, and language. The app keeps typed alternatives when speech recognition is unavailable. Notifications and speech reminders require the app to remain open; for reminders while it is closed, download and import the `.ics` file into a calendar app.
+These are plans, not built features:
+
+1. Pilot in about 10 villages in Punjab and Himachal through panchayats, CSCs and self-help groups.
+2. Offer a WhatsApp voice-note channel for people who already use WhatsApp.
+3. Add more languages and validate translations with local users.
+4. Work with banks and state e-governance offices for official guidance and training.
 
 ## Known limitations
 
-- The interface currently supports seven languages; speech recognition depends on browser support and installed voices.
-- OCR is intended for printed documents. Handwriting, low light, folds, and unusual layouts can reduce accuracy.
-- Fraud checks are keyword rules and can miss or incorrectly flag requests. A green signal is not proof that a document is safe.
-- Data held in React state is cleared on refresh or when the page is closed. No server-side case synchronization is provided.
-- A sub-three-second first render and Lighthouse scores depend on device, network, and hosting performance. OCR data is cached in the background and PDF code is deferred, but neither a fixed render time nor a particular Lighthouse score can be guaranteed across devices.
+- Speech recognition varies by browser and phone.
+- OCR is best with printed, well-lit text.
+- The fraud check is rule-based guidance, not proof.
+- Data is kept in memory only, so a refresh clears cases and reminders.
+- Only some languages have complete OCR and procedure content.
+- This is a prototype and not legal or financial advice.
 
-## Roadmap
+## Privacy and safety note
 
-- Explore WhatsApp voice-note intake with explicit consent and privacy safeguards.
-- Expand the interface and speech experience toward all 22 scheduled Indian languages.
-- Improve support for handwritten land and revenue records, including jamabandi and girdawari documents.
-- Add accessibility testing with community users and validate official guidance with local service offices.
+The app does not send document text to a Kaagaz Saathi backend or use an AI API. OCR and fraud checking run locally in the browser. Browser Web Speech recognition is provided by the browser and may use a browser/provider service outside the app, so spoken audio may leave the device under that browser's terms.
+
+No personal data is stored by the app's own backend or persisted to a database. Form values, reminders and Panchayat cases stay in page memory and are cleared by a refresh. WhatsApp sharing sends only the text that the user chooses to share to WhatsApp.
+
+## Project structure
+
+```text
+src/
+  components/       Reusable UI, voice, brand and bottom-sheet components
+  contexts/         Panchayat case state
+  hooks/            Speech recognition hook
+  i18n/             Seven locale dictionaries and language selection
+  lib/              OCR, fraud rules, summaries, PDFs, reminders and procedures
+  screens/          Home, Scan, Result, Form, Reminder and Panchayat screens
+public/
+  samples/          Bundled text samples
+  tessdata/         English, Hindi and Punjabi OCR language data
+  tesseract/        Bundled Tesseract runtime
+  fonts/            Noto fonts
+docs/
+  screenshots/      README screenshots
+Dockerfile          Multi-stage nginx production image
+docker-compose.yml Docker Compose port mapping
+nginx.conf          Static site, health endpoint and caching rules
+```
+
+## License and credits
+
+Tesseract.js and the bundled Tesseract runtime are used under the Apache 2.0 license; license files are included in `public/tesseract` and `public/tessdata`.
+
+Bundled Noto fonts are distributed under the SIL Open Font License (OFL).
+
+## Placeholders still to fill
+
+- <PASTE YOUTUBE LINK>
+- <PASTE DECK LINK OR FILE PATH>
