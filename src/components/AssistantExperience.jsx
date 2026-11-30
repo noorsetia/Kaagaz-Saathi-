@@ -6,6 +6,7 @@ import ActionCards from "./ActionCards.jsx";
 import BottomSheet from "./ui/BottomSheet.jsx";
 import Icon from "./ui/Icon.jsx";
 import VoiceActivity from "./VoiceActivity.jsx";
+import SpeechRecognitionFeedback from "./SpeechRecognitionFeedback.jsx";
 
 const commandConfidenceThreshold = 0.72;
 const supportedCommands = new Set(["scan", "letter", "form", "reminder", "pendingWork", "help", "villager", "sarpanch"]);
@@ -97,6 +98,10 @@ export default function VoiceCommandAssistant({ language, t, onCommand }) {
   const handledTranscript = useRef("");
 
   function startListening() {
+    if (!supported || recognition.fallbackRequired) {
+      setShowChoices(true);
+      return;
+    }
     handledTranscript.current = "";
     setShowChoices(false);
     setMessageKey("");
@@ -116,10 +121,10 @@ export default function VoiceCommandAssistant({ language, t, onCommand }) {
 
   function openAssistant() {
     setOpen(true);
-    if (supported) startListening();
+    if (supported && !recognition.fallbackRequired) startListening();
     else {
       setShowChoices(true);
-      setMessageKey("microphoneUnavailable");
+      if (!supported) setMessageKey("microphoneUnavailable");
     }
   }
 
@@ -142,13 +147,7 @@ export default function VoiceCommandAssistant({ language, t, onCommand }) {
   useEffect(() => {
     if (!open || !recognition.error) return;
     setShowChoices(true);
-    setMessageKey(
-      recognition.error === "not-allowed" || recognition.error === "service-not-allowed"
-        ? "speechPermissionError"
-        : recognition.error === "unsupported"
-          ? "microphoneUnavailable"
-          : "voiceCommandUnclear",
-    );
+    setMessageKey(recognition.error === "unsupported" ? "microphoneUnavailable" : "");
   }, [open, recognition.error]);
 
   return (
@@ -177,12 +176,19 @@ export default function VoiceCommandAssistant({ language, t, onCommand }) {
           transcript={recognition.interimTranscript}
           hint={t("voiceListeningHint")}
         />
+        <SpeechRecognitionFeedback
+          error={recognition.error}
+          fallbackRequired={recognition.fallbackRequired}
+          microphonePermission={recognition.microphonePermission}
+          retryingPermission={recognition.retryingPermission}
+          t={t}
+        />
         {messageKey && <p className="speech-feedback" role="status">{t(messageKey)}</p>}
         <button
           type="button"
           className="voice-command-retry"
           onClick={startListening}
-          disabled={!supported || recognition.listening}
+          disabled={!supported || recognition.listening || recognition.fallbackRequired}
         >
           <Icon name="mic" size={20} />
           {recognition.listening ? t("microphoneListening") : t("voiceCommandStart")}

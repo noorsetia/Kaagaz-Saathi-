@@ -12,6 +12,7 @@ import Card from "./ui/Card.jsx";
 import Icon from "./ui/Icon.jsx";
 import WelcomeIllustration from "./WelcomeIllustration.jsx";
 import VoiceActivity from "./VoiceActivity.jsx";
+import SpeechRecognitionFeedback from "./SpeechRecognitionFeedback.jsx";
 
 export default function VoiceWelcome({ go, speak, showVoiceUnavailable, onDemo, onRoleSelect }) {
   const { language, setLanguage, t } = useLanguage();
@@ -106,6 +107,10 @@ export default function VoiceWelcome({ go, speak, showVoiceUnavailable, onDemo, 
       stopSession();
       return;
     }
+    if (recognition.fallbackRequired) {
+      setShowFallback(true);
+      return;
+    }
 
     const question = confirmation ? t("confirmQuestion") : t("welcomeQuestion");
     startSession(question, language, { preserveConfirmation: Boolean(confirmation) });
@@ -181,6 +186,15 @@ export default function VoiceWelcome({ go, speak, showVoiceUnavailable, onDemo, 
   useEffect(() => {
     if (!recognition.error || !sessionActive.current) return;
 
+    if (recognition.fallbackRequired) {
+      sessionGeneration.current += 1;
+      sessionActive.current = false;
+      clearTimers();
+      setVoiceState("idle");
+      setShowFallback(true);
+      return;
+    }
+
     if (recognition.error === "no-speech") {
       if (suppressNoSpeechRestart.current) return;
       restartTimer.current = window.setTimeout(() => {
@@ -198,14 +212,7 @@ export default function VoiceWelcome({ go, speak, showVoiceUnavailable, onDemo, 
     sessionActive.current = false;
     clearTimers();
     setVoiceState("idle");
-    setVoiceFeedback(
-      recognition.error === "not-allowed" || recognition.error === "service-not-allowed"
-        ? "speechPermissionError"
-        : recognition.error === "unsupported"
-          ? "microphoneUnavailable"
-          : "recognitionError",
-    );
-  }, [recognition.error]);
+  }, [recognition.error, recognition.fallbackRequired]);
 
   useEffect(() => {
     if (!recognition.transcript || recognition.transcript === handledTranscript.current) return;
@@ -309,7 +316,7 @@ export default function VoiceWelcome({ go, speak, showVoiceUnavailable, onDemo, 
             state={voiceState}
             label={voiceState === "listening" ? t("microphoneListening") : voiceState === "processing" ? t("processing") : t("microphone")}
             onClick={handleMicrophone}
-            disabled={!supported}
+            disabled={!supported || recognition.fallbackRequired}
             audioLevel={recognition.audioLevel}
             audioLevelAvailable={recognition.audioLevelAvailable}
           />
@@ -319,6 +326,13 @@ export default function VoiceWelcome({ go, speak, showVoiceUnavailable, onDemo, 
             levelAvailable={recognition.audioLevelAvailable}
             transcript={recognition.interimTranscript}
             hint={t("voiceListeningHint")}
+          />
+          <SpeechRecognitionFeedback
+            error={recognition.error}
+            fallbackRequired={recognition.fallbackRequired}
+            microphonePermission={recognition.microphonePermission}
+            retryingPermission={recognition.retryingPermission}
+            t={t}
           />
           <div className="role-actions">
             <Card
@@ -385,7 +399,7 @@ export default function VoiceWelcome({ go, speak, showVoiceUnavailable, onDemo, 
               </div>
             </div>
           )}
-          {showFallback && (
+          {showFallback && !recognition.fallbackRequired && (
             <div className="voice-fallback">
               <p>{t("fallbackQuestion")}</p>
               <div className="voice-action-buttons">

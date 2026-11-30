@@ -109,6 +109,19 @@ button:focus-visible, input:focus-visible, select:focus-visible, a:focus-visible
 }
 .brand-name { font-size: 17px; line-height: 1.2; font-weight: 700; }
 .topbar-actions { display: flex; align-items: center; gap: 9px; }
+.in-app-browser-banner {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 16px;
+  border-bottom: 1px solid #e8c78b;
+  background: #fff3d8;
+  color: #49320b;
+}
+.in-app-browser-banner p { margin: 0; line-height: 1.5; }
+.in-app-browser-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.in-app-browser-actions .button { min-height: 56px; }
 .button.ui-button.install-app-button { min-height: 56px; padding-inline: 10px; }
 .language-select {
   min-height: 42px;
@@ -714,6 +727,9 @@ button:focus-visible, input:focus-visible, select:focus-visible, a:focus-visible
 .service-card { min-height: 78px; }
 .service-icon { width: 43px; height: 43px; flex-basis: 43px; font-size: 20px; }
 .speech-feedback { margin: 12px 0; padding: 12px; border-radius: 9px; background: #fbe4e0; color: #76241a; font-size: 13px; line-height: 1.6; }
+.speech-feedback p { margin: 0 0 6px; }
+.speech-feedback p:last-child { margin-bottom: 0; }
+.speech-feedback code { overflow-wrap: anywhere; }
 .page-footer { margin-top: 25px; padding-top: 13px; display: flex; align-items: center; justify-content: space-between; gap: 12px; border-top: 1px solid #e0e4dc; color: #4a5b4f; font-size: 10px; line-height: 1.5; }
 .brand-compact { gap: 6px; flex: 0 0 auto; }
 .brand-compact .brand-name { font-size: 12px; }
@@ -3061,4 +3077,9 @@ button:not(:disabled):active {
   }
 
   .home-quick-actions > a:active { transform: none; }
+}
+
+@media (max-width: 719px) {
+  .in-app-browser-banner { grid-template-columns: 1fr; }
+  .in-app-browser-actions > * { flex: 1 1 140px; }
 }

@@ -1,5 +1,6 @@
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import Brand from "./components/Brand.jsx";
+import InAppBrowserBanner from "./components/InAppBrowserBanner.jsx";
 import Button from "./components/ui/Button.jsx";
 import Icon from "./components/ui/Icon.jsx";
 import IconButton from "./components/ui/IconButton.jsx";
@@ -484,6 +485,7 @@ function AppContent() {
           />
         </div>
       </header>
+      <InAppBrowserBanner t={t} />
       <div className="app-layout">
         <aside className="sidebar">
           <Brand compact />

@@ -1,6 +1,7 @@
 import { useEffect, useId, useRef, useState } from "react";
 import ActionCards from "../components/ActionCards.jsx";
 import DocumentCapture from "../components/DocumentCapture.jsx";
+import SpeechRecognitionFeedback from "../components/SpeechRecognitionFeedback.jsx";
 import { usePanchayatCases } from "../contexts/PanchayatCasesContext.jsx";
 import { supportsSpeechRecognition, useSpeechRecognition } from "../hooks/useSpeechRecognition.js";
 import { speechLocales } from "../i18n/strings.js";
@@ -185,7 +186,6 @@ function Capture({
 }) {
   const searchInputId = useId();
   const [query, setQuery] = useState("");
-  const [voiceError, setVoiceError] = useState(null);
   const [captureError, setCaptureError] = useState(null);
   const [reading, setReading] = useState(false);
   const [progress, setProgress] = useState(0);
@@ -202,18 +202,8 @@ function Capture({
     if (recognition.transcript && recognition.transcript !== handledTranscript.current) {
       handledTranscript.current = recognition.transcript;
       setQuery(recognition.transcript);
-      setVoiceError(null);
     }
   }, [recognition.transcript]);
-
-  useEffect(() => {
-    if (!recognition.error) return;
-    setVoiceError(
-      recognition.error === "not-allowed" || recognition.error === "service-not-allowed"
-        ? "speechPermissionError"
-        : "couldNotHearClearly",
-    );
-  }, [recognition.error, t]);
 
   function showAnalysis(text, confidence, source, imageUrl = null) {
     onStepComplete();
@@ -316,7 +306,7 @@ function Capture({
           aria-label={t("searchLabel")}
           autoComplete="off"
         />
-        {speechRecognitionSupported && (
+        {speechRecognitionSupported && !recognition.fallbackRequired && (
           <button
             className={recognition.listening ? "mic-button is-listening" : "mic-button"}
             onClick={() => recognition.listening ? recognition.stop() : recognition.start()}
@@ -327,7 +317,14 @@ function Capture({
           </button>
         )}
       </div>
-      {voiceError && <p className="speech-feedback" role="status">{t(voiceError)}</p>}
+      {!speechRecognitionSupported && <p className="speech-feedback">{t("microphoneUnavailable")}</p>}
+      <SpeechRecognitionFeedback
+        error={recognition.error}
+        fallbackRequired={recognition.fallbackRequired}
+        microphonePermission={recognition.microphonePermission}
+        retryingPermission={recognition.retryingPermission}
+        t={t}
+      />
       <p className="list-label">{t("commonDocuments")}</p>
       <div className="document-list">
         {filtered.map((doc) => (
@@ -746,7 +743,6 @@ function FollowUpQuestions({ analysis, language, speak, t }) {
   const questionInputId = useId();
   const [question, setQuestion] = useState("");
   const [selectedSuggestion, setSelectedSuggestion] = useState(null);
-  const [voiceError, setVoiceError] = useState("");
   const recognition = useSpeechRecognition(speechLocales[language]);
   const speechRecognitionSupported = supportsSpeechRecognition();
   const handledTranscript = useRef("");
@@ -762,7 +758,6 @@ function FollowUpQuestions({ analysis, language, speak, t }) {
     if (!trimmedQuestion) return;
     setQuestion(trimmedQuestion);
     setSelectedSuggestion(suggestionIndex);
-    setVoiceError("");
     const reply = answerFollowUp(trimmedQuestion, {
       summary: analysis.summary,
       language,
@@ -772,7 +767,6 @@ function FollowUpQuestions({ analysis, language, speak, t }) {
 
   function startListening() {
     handledTranscript.current = "";
-    setVoiceError("");
     recognition.start();
   }
 
@@ -782,15 +776,6 @@ function FollowUpQuestions({ analysis, language, speak, t }) {
     setQuestion(recognition.transcript);
     submitQuestion(recognition.transcript);
   }, [recognition.transcript]);
-
-  useEffect(() => {
-    if (!recognition.error) return;
-    setVoiceError(
-      recognition.error === "unsupported"
-        ? "followUpVoiceUnsupported"
-        : "couldNotHearClearly",
-    );
-  }, [recognition.error]);
 
   function submitTypedQuestion(event) {
     event.preventDefault();
@@ -822,7 +807,7 @@ function FollowUpQuestions({ analysis, language, speak, t }) {
           autoComplete="off"
         />
         <button className="button button-primary" type="submit">{t("followUpAsk")}</button>
-        {speechRecognitionSupported && (
+        {speechRecognitionSupported && !recognition.fallbackRequired && (
           <button
             className="button button-secondary"
             type="button"
@@ -834,7 +819,13 @@ function FollowUpQuestions({ analysis, language, speak, t }) {
         )}
       </form>
       {!speechRecognitionSupported && <p className="speech-feedback">{t("followUpVoiceUnsupported")}</p>}
-      {voiceError && <p className="speech-feedback" role="status">{t(voiceError)}</p>}
+      <SpeechRecognitionFeedback
+        error={recognition.error}
+        fallbackRequired={recognition.fallbackRequired}
+        microphonePermission={recognition.microphonePermission}
+        retryingPermission={recognition.retryingPermission}
+        t={t}
+      />
       {answer && <div className="follow-up-answer" role="status"><strong>{t("followUpAnswerLabel")}</strong><p>{answer}</p></div>}
     </section>
   );
@@ -953,19 +944,6 @@ function Form({ speak, language, t, showVoiceUnavailable, showToast, onStepCompl
     }
   }, [recognition.transcript, phase]);
 
-  useEffect(() => {
-    if (!recognition.error) return;
-    if (recognition.error === "unsupported") {
-      setVoiceError("microphoneUnavailable");
-      return;
-    }
-    setVoiceError(
-      recognition.error === "not-allowed" || recognition.error === "service-not-allowed"
-        ? "speechPermissionError"
-        : "couldNotHearClearly",
-    );
-  }, [recognition.error]);
-
   function beginVoiceCapture() {
     handledTranscript.current = "";
     setVoiceError("");
@@ -1017,6 +995,13 @@ function Form({ speak, language, t, showVoiceUnavailable, showToast, onStepCompl
         onSpeak={() => speak(phase === "capture" ? prompts[step] : t("fillFormQuestion"), language)}
         t={t}
       />
+      <SpeechRecognitionFeedback
+        error={recognition.error}
+        fallbackRequired={recognition.fallbackRequired}
+        microphonePermission={recognition.microphonePermission}
+        retryingPermission={recognition.retryingPermission}
+        t={t}
+      />
       {phase === "start" && (
         <section className="success-card form-start-card">
           <p>{t("formStartHint")}</p>
@@ -1024,7 +1009,7 @@ function Form({ speak, language, t, showVoiceUnavailable, showToast, onStepCompl
             state={recognition.listening ? "listening" : "idle"}
             label={recognition.listening ? t("microphoneListening") : t("formVoiceButton")}
             onClick={() => recognition.listening ? recognition.stop() : beginVoiceCapture()}
-            disabled={!speechRecognitionSupported}
+            disabled={!speechRecognitionSupported || recognition.fallbackRequired}
             audioLevel={recognition.audioLevel}
             audioLevelAvailable={recognition.audioLevelAvailable}
           />
@@ -1067,7 +1052,7 @@ function Form({ speak, language, t, showVoiceUnavailable, showToast, onStepCompl
             state={recognition.listening ? "listening" : "idle"}
             label={recognition.listening ? t("microphoneListening") : t("formVoiceButton")}
             onClick={() => recognition.listening ? recognition.stop() : beginVoiceCapture()}
-            disabled={!speechRecognitionSupported}
+            disabled={!speechRecognitionSupported || recognition.fallbackRequired}
             audioLevel={recognition.audioLevel}
             audioLevelAvailable={recognition.audioLevelAvailable}
           />
@@ -1118,7 +1103,7 @@ function Form({ speak, language, t, showVoiceUnavailable, showToast, onStepCompl
             state={recognition.listening ? "listening" : "idle"}
             label={recognition.listening ? t("microphoneListening") : t("formVoiceButton")}
             onClick={() => recognition.listening ? recognition.stop() : beginVoiceCapture()}
-            disabled={!speechRecognitionSupported}
+            disabled={!speechRecognitionSupported || recognition.fallbackRequired}
             audioLevel={recognition.audioLevel}
             audioLevelAvailable={recognition.audioLevelAvailable}
           />
@@ -1194,17 +1179,6 @@ function Reminder({ speak, language, t, showVoiceUnavailable, showToast, onStepC
     }
     showConfirmation(recognition.transcript);
   }, [recognition.transcript, step, phase]);
-
-  useEffect(() => {
-    if (!recognition.error) return;
-    setError(
-      recognition.error === "unsupported"
-        ? "microphoneUnavailable"
-        : recognition.error === "not-allowed" || recognition.error === "service-not-allowed"
-          ? "speechPermissionError"
-          : "couldNotHearClearly",
-    );
-  }, [recognition.error]);
 
   function normalizeDate(value) {
     const digitStarts = [0x0966, 0x0a66, 0x09e6, 0x0ae6, 0x0be6];
@@ -1401,6 +1375,13 @@ function Reminder({ speak, language, t, showVoiceUnavailable, showToast, onStepC
         onSpeak={() => speak(t("reminderDaysBefore"), language)}
         t={t}
       />
+      <SpeechRecognitionFeedback
+        error={recognition.error}
+        fallbackRequired={recognition.fallbackRequired}
+        microphonePermission={recognition.microphonePermission}
+        retryingPermission={recognition.retryingPermission}
+        t={t}
+      />
       {saved ? (
         <section className="success-card reminder-preview-card">
           <span aria-hidden="true">🔔</span>
@@ -1477,7 +1458,7 @@ function Reminder({ speak, language, t, showVoiceUnavailable, showToast, onStepC
                 state={recognition.listening ? "listening" : "idle"}
                 label={recognition.listening ? t("microphoneListening") : t("reminderVoiceButton")}
                 onClick={() => recognition.listening ? recognition.stop() : startVoiceCapture()}
-                disabled={!supportsSpeechRecognition()}
+                disabled={!supportsSpeechRecognition() || recognition.fallbackRequired}
                 audioLevel={recognition.audioLevel}
                 audioLevelAvailable={recognition.audioLevelAvailable}
               />
@@ -1508,7 +1489,7 @@ function Reminder({ speak, language, t, showVoiceUnavailable, showToast, onStepC
                 state={recognition.listening ? "listening" : "idle"}
                 label={recognition.listening ? t("microphoneListening") : t("reminderVoiceButton")}
                 onClick={() => recognition.listening ? recognition.stop() : startVoiceCapture()}
-                disabled={!supportsSpeechRecognition()}
+                disabled={!supportsSpeechRecognition() || recognition.fallbackRequired}
                 audioLevel={recognition.audioLevel}
                 audioLevelAvailable={recognition.audioLevelAvailable}
               />
@@ -1537,8 +1518,6 @@ function Reminder({ speak, language, t, showVoiceUnavailable, showToast, onStepC
 
 function ApplicationDraft({
   language,
-  speak,
-  showVoiceUnavailable,
   t,
   onStepComplete,
   initialIssue = "",
@@ -1571,15 +1550,7 @@ function ApplicationDraft({
   }, [recognition.transcript, activeField]);
 
   useEffect(() => {
-    if (!recognition.error) return;
-    setActiveField(null);
-    setVoiceError(
-      recognition.error === "unsupported"
-        ? "microphoneUnavailable"
-        : recognition.error === "not-allowed" || recognition.error === "service-not-allowed"
-          ? "speechPermissionError"
-          : "couldNotHearClearly",
-    );
+    if (recognition.error) setActiveField(null);
   }, [recognition.error]);
 
   function startVoiceCapture(field) {
@@ -1590,8 +1561,7 @@ function ApplicationDraft({
     handledTranscript.current = "";
     setVoiceError("");
     setActiveField(field);
-    const prompt = t(field === "name" ? "applicationVillagerName" : "applicationIssue");
-    speak(prompt, language, { onEnd: () => recognition.start() });
+    recognition.start();
   }
 
   async function downloadApplication() {
@@ -1631,6 +1601,13 @@ function ApplicationDraft({
     <section className="application-draft-card">
       <h2>{t("applicationTitle")}</h2>
       <p>{t("applicationDescription")}</p>
+      <SpeechRecognitionFeedback
+        error={recognition.error}
+        fallbackRequired={recognition.fallbackRequired}
+        microphonePermission={recognition.microphonePermission}
+        retryingPermission={recognition.retryingPermission}
+        t={t}
+      />
       <label htmlFor={villagerNameInputId}>{t("applicationVillagerName")}</label>
       <div className="application-field-row">
         <input
@@ -1643,7 +1620,7 @@ function ApplicationDraft({
         <button
           className="button button-secondary"
           onClick={() => startVoiceCapture("name")}
-          disabled={!speechRecognitionSupported}
+          disabled={!speechRecognitionSupported || recognition.fallbackRequired}
         >
           {activeField === "name" ? t("microphoneListening") : t("applicationSpeakName")}
         </button>
@@ -1661,7 +1638,7 @@ function ApplicationDraft({
         <button
           className="button button-secondary"
           onClick={() => startVoiceCapture("issue")}
-          disabled={!speechRecognitionSupported}
+          disabled={!speechRecognitionSupported || recognition.fallbackRequired}
         >
           {activeField === "issue" ? t("microphoneListening") : t("applicationSpeakIssue")}
         </button>
@@ -1690,7 +1667,6 @@ function PanchayatMode({ go, speak, language, t, action, showVoiceUnavailable, s
   const [manualDeadline, setManualDeadline] = useState("");
   const [manualNotes, setManualNotes] = useState("");
   const [manualError, setManualError] = useState("");
-  const [manualVoiceError, setManualVoiceError] = useState("");
   const [expandedCaseIds, setExpandedCaseIds] = useState(() => new Set());
   const [removeConfirmationId, setRemoveConfirmationId] = useState(null);
   const [applicationPrefill, setApplicationPrefill] = useState({ issue: "", token: 0 });
@@ -1710,17 +1686,7 @@ function PanchayatMode({ go, speak, language, t, action, showVoiceUnavailable, s
     if (!manualRecognition.transcript || manualRecognition.transcript === handledManualTranscript.current) return;
     handledManualTranscript.current = manualRecognition.transcript;
     setManualTitle(manualRecognition.transcript);
-    setManualVoiceError("");
   }, [manualRecognition.transcript]);
-
-  useEffect(() => {
-    if (!manualRecognition.error) return;
-    setManualVoiceError(
-      manualRecognition.error === "not-allowed" || manualRecognition.error === "service-not-allowed"
-        ? "speechPermissionError"
-        : "couldNotHearClearly",
-    );
-  }, [manualRecognition.error]);
 
   function readPendingWork() {
     if (!pendingCases.length) {
@@ -1795,12 +1761,8 @@ function PanchayatMode({ go, speak, language, t, action, showVoiceUnavailable, s
   }
 
   function startManualTitleVoice() {
-    if (!speechRecognitionSupported) {
-      setManualVoiceError("microphoneUnavailable");
-      return;
-    }
+    if (!speechRecognitionSupported || manualRecognition.fallbackRequired) return;
     handledManualTranscript.current = "";
-    setManualVoiceError("");
     manualRecognition.start();
   }
 
@@ -1835,6 +1797,13 @@ function PanchayatMode({ go, speak, language, t, action, showVoiceUnavailable, s
         title={t("panchayatTitle")}
         description={t("panchayatDescription")}
         onSpeak={() => speak(`${t("panchayatTitle")}. ${t("panchayatDescription")}`)}
+        t={t}
+      />
+      <SpeechRecognitionFeedback
+        error={manualRecognition.error}
+        fallbackRequired={manualRecognition.fallbackRequired}
+        microphonePermission={manualRecognition.microphonePermission}
+        retryingPermission={manualRecognition.retryingPermission}
         t={t}
       />
 
@@ -1899,7 +1868,7 @@ function PanchayatMode({ go, speak, language, t, action, showVoiceUnavailable, s
               type="button"
               className="button button-secondary"
               onClick={startManualTitleVoice}
-              disabled={!speechRecognitionSupported}
+              disabled={!speechRecognitionSupported || manualRecognition.fallbackRequired}
               aria-pressed={manualRecognition.listening}
             >
               {manualRecognition.listening ? t("microphoneListening") : t("manualCaseVoiceTitle")}
@@ -1941,7 +1910,6 @@ function PanchayatMode({ go, speak, language, t, action, showVoiceUnavailable, s
             autoComplete="off"
           />
           {!speechRecognitionSupported && <p className="speech-feedback">{t("microphoneUnavailable")}</p>}
-          {manualVoiceError && <p className="speech-feedback" role="status">{t(manualVoiceError)}</p>}
           {manualError && <p className="form-error" role="alert">{t(manualError)}</p>}
           <button type="submit" className="button button-primary">{t("manualCaseSave")}</button>
         </form>
@@ -2163,8 +2131,6 @@ function PanchayatMode({ go, speak, language, t, action, showVoiceUnavailable, s
       </section>
       <ApplicationDraft
         language={language}
-        speak={speak}
-        showVoiceUnavailable={showVoiceUnavailable}
         t={t}
         onStepComplete={onStepComplete}
         initialIssue={applicationPrefill.issue}
